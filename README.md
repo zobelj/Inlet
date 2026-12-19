@@ -10,6 +10,7 @@ A free, open-source utility that turns the MacBook notch into a live activity ar
 - **Upcoming events**: your next events today and tomorrow, with a **Join** button for Zoom, Meet, Teams, Webex and FaceTime links.
 - **Camera mirror**: click the camera icon in the open panel to check your camera angle. The camera only runs while the mirror is showing.
 - **Meeting alerts**: a card drops from the notch before a meeting (10 min by default) and when it starts. Click it to join the call.
+- **Automatic updates** via [Sparkle](https://sparkle-project.org): new versions show up as a gentle card in the notch, not a window in your face.
 - **Settings** (menu bar icon → Settings…, or ⌘,): switch features on and off, choose calendars, set alert timing, and optionally show a notch on external or notch-less displays.
 
 Requires macOS 14+.
@@ -35,6 +36,19 @@ you'd have to grant permissions again each time. To avoid that, create a self-si
 3. Rebuild. The script uses it automatically (or set `SIGN_IDENTITY` to use a different name).
 Use the menu bar icon to open Settings or quit. Hold Option in that menu to preview a meeting alert.
 
+## Releasing
+
+1. Bump `VERSION` and add a matching `## x.y.z` section to `CHANGELOG.md`.
+2. Commit, then tag and push: `git tag v0.2.0 && git push --tags`.
+
+The **Release** workflow builds a universal app, signs it with the release certificate, zips it,
+generates the Sparkle `appcast.xml` (EdDSA-signed, with the changelog as release notes) and publishes
+both to a GitHub release. The app's feed URL points at `releases/latest/download/appcast.xml`.
+
+It needs three repository secrets: `RELEASE_CERT_P12` (base64 of the release certificate),
+`RELEASE_CERT_PASSWORD`, and `SPARKLE_ED_PRIVATE_KEY` (from Sparkle's `generate_keys -x`).
+All releases must be signed with the same certificate, or users' permissions reset on update.
+
 ## How it works
 
 | File | Role |
@@ -49,6 +63,7 @@ Use the menu bar icon to open Settings or quit. Hold Option in that menu to prev
 | `CalendarService.swift` | EventKit events and meeting-link detection |
 | `CameraMirror.swift` | AVFoundation capture session and mirrored preview |
 | `AppSettings.swift` / `SettingsView.swift` | Preferences and the settings window |
+| `UpdaterService.swift` | Sparkle updater, with update reminders shown in the notch |
 
 Since macOS 15.4, third-party apps can't use the private MediaRemote framework,
 so media info comes from scripting the players directly.

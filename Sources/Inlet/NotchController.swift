@@ -43,12 +43,12 @@ final class NotchController {
     private let canvas = CGSize(width: 820, height: 420)
 
     init(screen: NSScreen, media: NowPlayingService, battery: BatteryMonitor,
-         calendar: CalendarService, camera: CameraMirror, settings: AppSettings) {
+         calendar: CalendarService, camera: CameraMirror, settings: AppSettings, updater: UpdaterService) {
         self.screen = screen
         self.vm = NotchViewModel(notchSize: screen.notchSize, media: media, camera: camera, settings: settings)
 
         let root = NotchRootView(vm: vm, media: media, battery: battery, calendar: calendar,
-                                 camera: camera, settings: settings)
+                                 camera: camera, settings: settings, updater: updater)
         panel.contentView = FirstMouseHostingView(rootView: root)
         layout()
         panel.orderFrontRegardless()
@@ -100,9 +100,9 @@ final class NotchController {
         let inside = shapeRect().insetBy(dx: -margin, dy: -margin).contains(mouse)
         panel.ignoresMouseEvents = !inside
 
-        // A meeting alert is a click target: hovering holds it open rather
+        // A card alert is a click target: hovering holds it open rather
         // than expanding the notch out from under the cursor.
-        if vm.meetingAlert != nil && !vm.isExpanded {
+        if vm.isCardAlert && !vm.isExpanded {
             vm.holdAlert(inside)
             return
         }

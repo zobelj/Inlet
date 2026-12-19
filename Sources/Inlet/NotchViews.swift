@@ -31,6 +31,7 @@ struct NotchRootView: View {
     @ObservedObject var calendar: CalendarService
     @ObservedObject var camera: CameraMirror
     @ObservedObject var settings: AppSettings
+    let updater: UpdaterService
 
     var body: some View {
         let size = vm.containerSize
@@ -62,6 +63,7 @@ struct NotchRootView: View {
             switch vm.peek {
             case .level(let l): return "peek-level-\(l.kind)"
             case .meeting(let m): return "peek-meeting-\(m.item.id)-\(m.phase)"
+            case .update(let v): return "peek-update-\(v)"
             default: return "peek-power"
             }
         default: return "\(vm.mode)"
@@ -98,6 +100,8 @@ struct NotchRootView: View {
                 LevelHUDView(vm: vm, kind: l.kind, value: l.value, muted: l.muted)
             case .meeting(let m):
                 MeetingAlertView(vm: vm, alert: m, calendar: calendar)
+            case .update(let version):
+                UpdateAlertView(vm: vm, version: version, install: updater.checkForUpdates)
             case nil:
                 Color.clear
             }
@@ -709,5 +713,58 @@ struct MeetingAlertView: View {
         let minutes = Int((alert.item.start.timeIntervalSince(now) / 60).rounded(.up))
         if minutes <= 0 { return "Started at \(time)" }
         return "Starts in \(minutes) min · \(time)"
+    }
+}
+
+// MARK: - Update alert
+
+/// Gentle reminder that a new version is available; click to see what's new and install.
+struct UpdateAlertView: View {
+    @ObservedObject var vm: NotchViewModel
+    let version: String
+    let install: () -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Label("Update available", systemImage: "sparkles")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: vm.notchSize.width + 16)
+                Button(action: vm.dismissAlert) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(.white.opacity(0.12)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .foregroundStyle(.secondary)
+                .help("Later")
+            }
+            .frame(height: vm.notchSize.height)
+
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 26))
+                    .foregroundStyle(.white, .blue)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Inlet \(version)").font(.system(size: 14, weight: .semibold))
+                    Text("See what's new and install").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Text("Update")
+                    .font(.system(size: 12, weight: .semibold))
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Capsule().fill(Color.blue))
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 12)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            vm.dismissAlert()
+            install()
+        }
     }
 }

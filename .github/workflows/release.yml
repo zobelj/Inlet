@@ -1,0 +1,78 @@
+name: Release
+
+# Push a tag like v0.2.0 (matching the VERSION file and a CHANGELOG.md section)
+# to build, sign and publish a release plus the Sparkle appcast.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # build number = commit count
+
+      - name: Check version
+        run: |
+          V="$(cat VERSION)"
+          if [ "v$V" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::VERSION ($V) doesn't match tag $GITHUB_REF_NAME"; exit 1
+          fi
+          scripts/release-notes.py "$V" > /dev/null
+
+      # A stable signing identity keeps users' permissions (Accessibility,
+      # Camera, Automation) intact across updates.
+      - name: Import signing certificate
+        env:
+          CERT_P12: ${{ secrets.RELEASE_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.RELEASE_CERT_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KC_PASS="$(uuidgen)"
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          # It's self-signed, so trust it for code signing.
+          security find-certificate -c "Inlet Release Signing" -p "$KC" > "$RUNNER_TEMP/cert.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/cert.pem"
+          rm "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/cert.pem"
+
+      - name: Build
+        env:
+          SIGN_IDENTITY: Inlet Release Signing
+          UNIVERSAL: "1"
+        run: scripts/build-app.sh release
+
+      - name: Package and generate appcast
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          V="$(cat VERSION)"
+          mkdir dist
+          ditto -c -k --sequesterRsrc --keepParent build/Inlet.app "dist/Inlet-$V.zip"
+          scripts/release-notes.py "$V" --html > "dist/Inlet-$V.html"
+          scripts/release-notes.py "$V" > "$RUNNER_TEMP/notes.md"
+          echo "$SPARKLE_ED_PRIVATE_KEY" > "$RUNNER_TEMP/ed_key"
+          .build/artifacts/sparkle/Sparkle/bin/generate_appcast \
+            --ed-key-file "$RUNNER_TEMP/ed_key" \
+            --embed-release-notes \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" \
+            --link "https://github.com/$GITHUB_REPOSITORY" \
+            dist
+          rm "$RUNNER_TEMP/ed_key"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/Inlet-*.zip dist/appcast.xml \
+            --title "Inlet $(cat VERSION)" --notes-file "$RUNNER_TEMP/notes.md"

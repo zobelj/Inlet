@@ -16,11 +16,13 @@ final class NotchViewModel: ObservableObject {
         case charging(Int)
         case unplugged(Int)
         case meeting(MeetingAlert)
+        case update(String)
     }
 
     /// What the collapsed notch is currently showing, in priority order.
     enum Peek: Equatable {
         case meeting(MeetingAlert)
+        case update(String)
         case level(Level)
         case charging(Int)
         case unplugged(Int)
@@ -72,6 +74,7 @@ final class NotchViewModel: ObservableObject {
 
     var peek: Peek? {
         if case .meeting(let m) = alert { return .meeting(m) }
+        if case .update(let v) = alert { return .update(v) }
         if let level { return .level(level) }
         switch alert {
         case .charging(let l): return .charging(l)
@@ -85,6 +88,14 @@ final class NotchViewModel: ObservableObject {
         return nil
     }
 
+    /// Meeting and update alerts are cards you can click, not passive peeks.
+    var isCardAlert: Bool {
+        switch alert {
+        case .meeting, .update: return true
+        default: return false
+        }
+    }
+
     var mode: Mode {
         if isExpanded { return .expanded }
         if peek != nil { return .peek }
@@ -92,8 +103,8 @@ final class NotchViewModel: ObservableObject {
         return .idle
     }
 
-    var topRadius: CGFloat { mode == .expanded || meetingAlert != nil && mode == .peek ? 14 : 6 }
-    var bottomRadius: CGFloat { mode == .expanded || meetingAlert != nil && mode == .peek ? 24 : 10 }
+    var topRadius: CGFloat { mode == .expanded || isCardAlert && mode == .peek ? 14 : 6 }
+    var bottomRadius: CGFloat { mode == .expanded || isCardAlert && mode == .peek ? 24 : 10 }
 
     /// How far the resting shape is pulled in from the reported notch bounds.
     let idleInset = CGSize(width: 8, height: 6)
@@ -128,6 +139,9 @@ final class NotchViewModel: ObservableObject {
             if meetingAlert != nil {
                 return CGSize(width: max(480, notchSize.width + 260), height: notchSize.height + 64)
             }
+            if case .update = alert {
+                return CGSize(width: max(440, notchSize.width + 220), height: notchSize.height + 56)
+            }
             return CGSize(width: notchSize.width + 2 * topRadius + 2 * wingWidth, height: notchSize.height)
         case .expanded:
             switch panel {
@@ -154,9 +168,14 @@ final class NotchViewModel: ObservableObject {
     }
 
     func showAlert(_ a: Alert, for seconds: TimeInterval) {
-        // Don't let a charging blip knock a meeting alert off screen.
-        if meetingAlert != nil {
-            guard case .meeting = a else { return }
+        // Don't let a charging blip knock a card (meeting/update) off screen,
+        // and never let an update reminder replace a meeting alert.
+        if isCardAlert {
+            switch a {
+            case .meeting: break
+            case .update: if meetingAlert != nil { return }
+            default: return
+            }
         }
         alertHeld = false
         alert = a

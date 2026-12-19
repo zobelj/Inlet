@@ -1,0 +1,15 @@
+# Changelog
+
+Each version's section is used for the GitHub release and the in-app update notes.
+
+## 0.1.0
+
+- Hover the notch to expand it, with spring animations
+- Now Playing for Apple Music and Spotify, with artwork and playback controls
+- Volume and brightness pop-ups that replace the macOS ones
+- Upcoming calendar events, with a Join button for video calls
+- Meeting alerts before and when meetings start: click to join
+- Camera mirror to check your camera angle before a call
+- Charging alerts and battery status
+- Settings, including a notch on displays that don't have one
+- Automatic updates

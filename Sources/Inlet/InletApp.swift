@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var calendar = CalendarService(settings: settings)
     private let camera = CameraMirror()
     private let hud = SystemHUDService()
+    private let updater = UpdaterService()
 
     /// One notch per display, keyed by display ID.
     private var controllers: [CGDirectDisplayID: NotchController] = [:]
@@ -34,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         calendar.start()
         rebuildControllers()
         hud.start()
+        updater.start()
         setupStatusItem()
         wireEvents()
 
@@ -60,7 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 next[id] = existing
             } else {
                 next[id] = NotchController(screen: screen, media: media, battery: battery,
-                                           calendar: calendar, camera: camera, settings: settings)
+                                           calendar: calendar, camera: camera, settings: settings,
+                                           updater: updater)
             }
         }
         controllers.values.forEach { $0.tearDown() }
@@ -79,6 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         calendar.onMeetingAlert = { [weak self] alert in
             self?.controllers.values.forEach { $0.vm.showAlert(.meeting(alert), for: 12) }
+        }
+        updater.onUpdateAvailable = { [weak self] version in
+            self?.controllers.values.forEach { $0.vm.showAlert(.update(version), for: 15) }
         }
 
         settings.$showOnDisplaysWithoutNotch
@@ -112,11 +118,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preview.isAlternate = true
         preview.target = self
         menu.addItem(preview)
+        let updateItem = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
+        updateItem.target = self
+        menu.addItem(updateItem)
+        // Advertise a found update right in the menu, even after the notch card is dismissed.
+        updater.$availableVersion
+            .receive(on: RunLoop.main)
+            .sink { version in
+                updateItem.title = version.map { "Install Update (\($0))…" } ?? "Check for Updates…"
+            }
+            .store(in: &cancellables)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Inlet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         item.menu = menu
         statusItem = item
     }
+
+    @objc private func checkForUpdates() { updater.checkForUpdates() }
 
     @objc private func previewMeetingAlert() {
         let item = CalendarItem(id: "preview", title: "Design review", start: Date().addingTimeInterval(10 * 60),
@@ -127,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func openSettings() {
         if settingsWindow == nil {
-            let view = SettingsView(settings: settings, calendar: calendar, hud: hud)
+            let view = SettingsView(settings: settings, calendar: calendar, hud: hud, updater: updater)
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 620),
                                   styleMask: [.titled, .closable, .miniaturizable],
                                   backing: .buffered, defer: false)

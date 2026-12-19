@@ -5,6 +5,7 @@ struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var calendar: CalendarService
     let hud: SystemHUDService
+    @ObservedObject var updater: UpdaterService
 
     var body: some View {
         Form {
@@ -72,6 +73,16 @@ struct SettingsView: View {
                             }
                         }
                     }
+                }
+            }
+
+            Section("Updates") {
+                Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)
+                Toggle("Download and install updates automatically", isOn: $updater.automaticallyDownloads)
+                    .disabled(!updater.automaticallyChecks)
+                LabeledContent("Version \(updater.currentVersion)") {
+                    Button("Check Now", action: updater.checkForUpdates)
+                        .disabled(!updater.canCheck)
                 }
             }
         }
