@@ -1,0 +1,185 @@
+import SwiftUI
+import Combine
+
+@MainActor
+final class NotchViewModel: ObservableObject {
+    enum Mode: Equatable { case idle, live, peek, expanded }
+    enum Panel: Equatable { case home, mirror }
+
+    struct Level: Equatable {
+        let kind: SystemHUDService.Kind
+        let value: Float
+        let muted: Bool
+    }
+
+    enum Alert: Equatable {
+        case charging(Int)
+        case unplugged(Int)
+        case meeting(MeetingAlert)
+    }
+
+    /// What the collapsed notch is currently showing, in priority order.
+    enum Peek: Equatable {
+        case meeting(MeetingAlert)
+        case level(Level)
+        case charging(Int)
+        case unplugged(Int)
+    }
+
+    @Published var notchSize: CGSize
+    @Published var isExpanded = false {
+        didSet {
+            if !isExpanded && panel != .home { panel = .home }
+            // The progress bar is only visible when open: re-sync position then.
+            if isExpanded && !oldValue { media?.resync() }
+        }
+    }
+    @Published var panel: Panel = .home {
+        didSet {
+            guard panel != oldValue else { return }
+            panel == .mirror ? camera.start() : camera.stop()
+        }
+    }
+    @Published private(set) var alert: Alert?
+    @Published private(set) var level: Level?
+    @Published private(set) var isMusicPlaying = false
+
+    let camera: CameraMirror
+    let settings: AppSettings
+    private weak var media: NowPlayingService?
+    private var alertWork: DispatchWorkItem?
+    private var levelWork: DispatchWorkItem?
+    private var alertHeld = false
+    private var cancellables = Set<AnyCancellable>()
+
+    init(notchSize: CGSize, media: NowPlayingService, camera: CameraMirror, settings: AppSettings) {
+        self.notchSize = notchSize
+        self.camera = camera
+        self.settings = settings
+        self.media = media
+        media.$track
+            .map { $0?.isPlaying ?? false }
+            .combineLatest(settings.$showNowPlaying)
+            .map { $0 && $1 }
+            .removeDuplicates()
+            .sink { [weak self] in self?.isMusicPlaying = $0 }
+            .store(in: &cancellables)
+        // Re-render when settings that affect layout change.
+        settings.objectWillChange
+            .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+    }
+
+    var peek: Peek? {
+        if case .meeting(let m) = alert { return .meeting(m) }
+        if let level { return .level(level) }
+        switch alert {
+        case .charging(let l): return .charging(l)
+        case .unplugged(let l): return .unplugged(l)
+        default: return nil
+        }
+    }
+
+    var meetingAlert: MeetingAlert? {
+        if case .meeting(let m) = alert { return m }
+        return nil
+    }
+
+    var mode: Mode {
+        if isExpanded { return .expanded }
+        if peek != nil { return .peek }
+        if isMusicPlaying { return .live }
+        return .idle
+    }
+
+    var topRadius: CGFloat { mode == .expanded || meetingAlert != nil && mode == .peek ? 14 : 6 }
+    var bottomRadius: CGFloat { mode == .expanded || meetingAlert != nil && mode == .peek ? 24 : 10 }
+
+    /// How far the resting shape is pulled in from the reported notch bounds.
+    let idleInset = CGSize(width: 8, height: 6)
+
+    /// Area that responds to hover. In idle it covers the whole reported notch,
+    /// even though the drawn shape is tucked inside it.
+    var hitSize: CGSize {
+        mode == .idle ? CGSize(width: notchSize.width, height: notchSize.height) : containerSize
+    }
+
+    /// Width of each "wing" shown beside the hardware notch in live/peek modes.
+    var wingWidth: CGFloat {
+        if case .level = peek, mode == .peek { return 92 }
+        return notchSize.height + 16
+    }
+
+    var showsMediaColumn: Bool { settings.showNowPlaying }
+    var showsCalendarColumn: Bool { settings.showCalendar }
+
+    /// Full size of the black shape, including the top ears.
+    var containerSize: CGSize {
+        switch mode {
+        case .idle:
+            // macOS reports the notch as the full menu-bar-height gap between the
+            // auxiliary areas, which is slightly larger than the physical cutout.
+            // Tuck the resting shape inside it so no edge ever peeks out.
+            return CGSize(width: notchSize.width - 2 * idleInset.width + 2 * topRadius,
+                          height: notchSize.height - idleInset.height)
+        case .live:
+            return CGSize(width: notchSize.width + 2 * topRadius + 2 * wingWidth, height: notchSize.height)
+        case .peek:
+            if meetingAlert != nil {
+                return CGSize(width: max(480, notchSize.width + 260), height: notchSize.height + 64)
+            }
+            return CGSize(width: notchSize.width + 2 * topRadius + 2 * wingWidth, height: notchSize.height)
+        case .expanded:
+            switch panel {
+            case .home:
+                let columns = (showsMediaColumn ? 1 : 0) + (showsCalendarColumn ? 1 : 0)
+                let width: CGFloat = columns == 2 ? 660 : 460
+                let height: CGFloat = columns == 0 ? 0 : 116
+                return CGSize(width: max(width, notchSize.width + (columns == 2 ? 420 : 240)),
+                              height: notchSize.height + height)
+            case .mirror:
+                return CGSize(width: max(540, notchSize.width + 300), height: notchSize.height + 326)
+            }
+        }
+    }
+
+    // MARK: Alerts & levels
+
+    func showLevel(_ l: Level) {
+        levelWork?.cancel()
+        level = l
+        let work = DispatchWorkItem { [weak self] in self?.level = nil }
+        levelWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: work)
+    }
+
+    func showAlert(_ a: Alert, for seconds: TimeInterval) {
+        // Don't let a charging blip knock a meeting alert off screen.
+        if meetingAlert != nil {
+            guard case .meeting = a else { return }
+        }
+        alertHeld = false
+        alert = a
+        scheduleAlertDismiss(after: seconds)
+    }
+
+    func dismissAlert() {
+        alertWork?.cancel()
+        alertHeld = false
+        alert = nil
+    }
+
+    /// Hovering an alert keeps it open; leaving gives a short grace period.
+    func holdAlert(_ held: Bool) {
+        guard alert != nil, held != alertHeld else { return }
+        alertHeld = held
+        if held { alertWork?.cancel() } else { scheduleAlertDismiss(after: 3) }
+    }
+
+    private func scheduleAlertDismiss(after seconds: TimeInterval) {
+        alertWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.alert = nil }
+        alertWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+}

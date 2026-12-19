@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.inlet.Inlet</string>
+    <key>CFBundleName</key>
+    <string>Inlet</string>
+    <key>CFBundleDisplayName</key>
+    <string>Inlet</string>
+    <key>CFBundleExecutable</key>
+    <string>Inlet</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Inlet reads what's playing in Music and Spotify and controls playback from the notch.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Inlet shows a camera mirror so you can check how you look before a call. Video never leaves your Mac.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Inlet shows your upcoming events in the notch.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Inlet shows your upcoming events in the notch.</string>
+</dict>
+</plist>
