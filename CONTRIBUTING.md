@@ -64,8 +64,9 @@ The icon is drawn in code: `design/icon/render.swift`. To change it, edit that f
 2. Commit, then tag and push: `git tag v0.2.0 && git push --tags`.
 
 The **Release** workflow builds a universal app, signs it with the release certificate, zips it,
-generates the Sparkle `appcast.xml` (EdDSA-signed, with the changelog as release notes) and publishes
-both to a GitHub release. The app's feed URL points at `releases/latest/download/appcast.xml`.
+generates the Sparkle `appcast.xml` (EdDSA-signed, with the changelog as release notes), packages a
+signed disk image for first installs (`scripts/make-dmg.sh`) and publishes all three to a GitHub
+release. Updates always come from the zip; the disk image isn't in the appcast. The app's feed URL points at `releases/latest/download/appcast.xml`.
 
 It needs three repository secrets: `RELEASE_CERT_P12` (base64 of the release certificate),
 `RELEASE_CERT_PASSWORD`, and `SPARKLE_ED_PRIVATE_KEY` (from Sparkle's `generate_keys -x`).

@@ -70,9 +70,15 @@ jobs:
             dist
           rm "$RUNNER_TEMP/ed_key"
 
+      # After the appcast, so updates keep coming from the zip; the disk image is for first installs.
+      - name: Make disk image
+        env:
+          SIGN_IDENTITY: Inlet Release Signing
+        run: scripts/make-dmg.sh "dist/Inlet-$(cat VERSION).dmg"
+
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/Inlet-*.zip dist/appcast.xml \
+          gh release create "$GITHUB_REF_NAME" dist/Inlet-*.dmg dist/Inlet-*.zip dist/appcast.xml \
             --title "Inlet $(cat VERSION)" --notes-file "$RUNNER_TEMP/notes.md"

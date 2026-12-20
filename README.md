@@ -56,8 +56,8 @@ polling timers. Even the equalizer animates in Core Animation, off the main thre
 Inlet needs **macOS 14 Sonoma or later**. It works best on a MacBook with a notch, but can show a
 virtual notch on any display.
 
-1. Download `Inlet-x.y.z.zip` from the [latest release](https://github.com/zobelj/Inlet/releases/latest),
-   unzip it and move **Inlet** to your Applications folder.
+1. Download `Inlet-x.y.z.dmg` from the [latest release](https://github.com/zobelj/Inlet/releases/latest),
+   open it and drag **Inlet** onto the Applications folder.
 2. Open it. Because the beta isn't notarized by Apple yet, macOS will refuse the first time.
    Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
    You only need to do this once; updates install normally after that.
