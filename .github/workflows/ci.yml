@@ -1,9 +1,10 @@
 name: CI
 
+# Builds pull requests (i.e. contributors' changes). Pushes to main don't run
+# this, to save macOS runner minutes; use "Run workflow" to build on demand.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
