@@ -82,6 +82,12 @@ self-test fails and Inlet falls back to scripting Music and Spotify directly.
 - Global hotkey to open the camera mirror
 - Settings window and multi-display support
 
+## App icon
+
+The icon is drawn in code: `design/icon/render.swift`. To change it, edit that file and run
+`scripts/make-icon.sh`, which writes `Resources/AppIcon.icns` (and a 1024 px preview at
+`design/icon/icon-1024.png`); commit both.
+
 ## Acknowledgements
 
 - [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg, BSD-3-Clause
