@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// One notch per display, keyed by display ID.
     private var controllers: [CGDirectDisplayID: NotchController] = [:]
     private var statusItem: NSStatusItem?
+    private var statusItemCancellable: AnyCancellable?
     private var settingsWindow: NSWindow?
     private lazy var onboarding = OnboardingController(calendar: calendar, camera: camera, settings: settings, media: media)
     private var cancellables = Set<AnyCancellable>()
@@ -40,7 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildControllers()
         hud.start()
         updater.start()
-        setupStatusItem()
+        setupMainMenu()
+        setStatusItemVisible(settings.showInMenuBar)
         wireEvents()
         onboarding.onClose = { [weak self] in
             guard let self else { return }
@@ -54,6 +56,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.rebuildControllers() }
         }
+    }
+
+    /// Opening Inlet while it's already running (Finder, Spotlight, Launchpad)
+    /// brings up Settings: with no menu bar icon, that's the way back in.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettings()
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -113,9 +122,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .dropFirst().removeDuplicates()
             .sink { [weak self] on in self?.hud.replaceSystemHUD = on }
             .store(in: &cancellables)
+        settings.$showInMenuBar
+            .dropFirst().removeDuplicates()
+            .sink { [weak self] on in self?.setStatusItemVisible(on) }
+            .store(in: &cancellables)
+    }
+
+    // MARK: - Main menu
+
+    /// Never shown (Inlet has no menu bar of its own), but it gives the
+    /// Settings window the standard ⌘W and ⌘Q shortcuts.
+    private func setupMainMenu() {
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        appMenu.addItem(withTitle: "Quit Inlet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let appItem = NSMenuItem()
+        appItem.submenu = appMenu
+        let main = NSMenu()
+        main.addItem(appItem)
+        NSApp.mainMenu = main
     }
 
     // MARK: - Menu bar item
+
+    private func setStatusItemVisible(_ visible: Bool) {
+        if visible, statusItem == nil {
+            setupStatusItem()
+        } else if !visible, let item = statusItem {
+            NSStatusBar.system.removeStatusItem(item)
+            statusItem = nil
+            statusItemCancellable = nil
+        }
+    }
 
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -138,7 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = add("Welcome Guide…", "hand.wave", #selector(showWelcome))
         let updateItem = add("Check for Updates…", "arrow.triangle.2.circlepath", #selector(checkForUpdates))
         // Advertise a found update right in the menu, even after the notch card is dismissed.
-        updater.$availableVersion
+        statusItemCancellable = updater.$availableVersion
             .receive(on: RunLoop.main)
             .sink { version in
                 updateItem.title = version.map { "Install Update (\($0))…" } ?? "Check for Updates…"
@@ -146,7 +185,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                                              : "arrow.down.circle",
                                            accessibilityDescription: nil)
             }
-            .store(in: &cancellables)
         menu.addItem(.separator())
         let quit = add("Quit Inlet", "power", #selector(NSApplication.terminate(_:)), key: "q")
         quit.target = nil // goes to NSApp through the responder chain

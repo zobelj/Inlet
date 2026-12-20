@@ -9,6 +9,8 @@ final class AppSettings: ObservableObject {
     // General
     @Published var showOnDisplaysWithoutNotch: Bool { didSet { save(showOnDisplaysWithoutNotch, "showOnDisplaysWithoutNotch") } }
     @Published private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
+    /// When off, opening Inlet again (from Applications or Spotlight) is the way back to Settings.
+    @Published var showInMenuBar: Bool { didSet { save(showInMenuBar, "showInMenuBar") } }
 
     // Features
     @Published var showNowPlaying: Bool { didSet { save(showNowPlaying, "showNowPlaying") } }
@@ -29,6 +31,7 @@ final class AppSettings: ObservableObject {
         let d = UserDefaults.standard
         func bool(_ key: String, _ fallback: Bool) -> Bool { d.object(forKey: key) as? Bool ?? fallback }
         showOnDisplaysWithoutNotch = bool("showOnDisplaysWithoutNotch", false)
+        showInMenuBar = bool("showInMenuBar", true)
         showNowPlaying = bool("showNowPlaying", true)
         showCalendar = bool("showCalendar", true)
         showMirrorButton = bool("showMirrorButton", true)

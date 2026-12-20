@@ -418,7 +418,7 @@ struct OnboardingView: View {
                     .font(.system(size: 14)).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 9) {
-                tip("rectangle.tophalf.inset.filled", "Inlet lives in your menu bar. Open **Settings** there, or press **⌘,**.")
+                tip("rectangle.tophalf.inset.filled", "Open **Settings** from Inlet's menu bar icon, or open Inlet again from **Applications** or **Spotlight**.")
                 tip("slider.horizontal.3", "Turn features on or off, pick calendars and set alert times in Settings.")
                 tip("sparkles", "Updates arrive quietly as a card in the notch.")
             }

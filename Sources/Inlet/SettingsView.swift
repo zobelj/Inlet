@@ -14,6 +14,10 @@ struct SettingsView: View {
                 Toggle("Launch at login", isOn: Binding(
                     get: { settings.launchAtLogin },
                     set: { settings.setLaunchAtLogin($0) }))
+                Toggle(isOn: $settings.showInMenuBar) {
+                    Text("Show in menu bar")
+                    Text("Either way, open Inlet again from Applications or Spotlight to get back here.")
+                }
                 Toggle(isOn: $settings.showOnDisplaysWithoutNotch) {
                     Text("Show on displays without a notch")
                     Text("Draws a notch at the top of external monitors and notch-less Macs.")
@@ -86,8 +90,19 @@ struct SettingsView: View {
                 Toggle("Download and install updates automatically", isOn: $updater.automaticallyDownloads)
                     .disabled(!updater.automaticallyChecks)
                 LabeledContent("Version \(updater.currentVersion)") {
-                    Button("Check Now", action: updater.checkForUpdates)
-                        .disabled(!updater.canCheck)
+                    if let version = updater.availableVersion {
+                        Button("Install \(version)…", action: updater.checkForUpdates)
+                            .disabled(!updater.canCheck)
+                    } else {
+                        Button("Check Now", action: updater.checkForUpdates)
+                            .disabled(!updater.canCheck)
+                    }
+                }
+            }
+
+            Section {
+                LabeledContent("Stops the notch until you open Inlet again") {
+                    Button("Quit Inlet") { NSApp.terminate(nil) }
                 }
             }
         }

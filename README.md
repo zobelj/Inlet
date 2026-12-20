@@ -64,7 +64,9 @@ virtual notch on any display.
 3. A short welcome guide walks you through the features and permissions.
 
 Inlet lives in the menu bar (look for the little island), not the Dock. Use it to open Settings,
-reopen the welcome guide, check for updates or quit.
+reopen the welcome guide, check for updates or quit. Opening Inlet again while it's running (from
+Applications or Spotlight) also brings up Settings, so you can turn off **Show in menu bar** there
+and still find your way back.
 
 ### Permissions
 

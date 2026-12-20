@@ -36,7 +36,7 @@ Hold Option in the menu bar menu to preview a meeting alert.
 
 | File | Role |
 |---|---|
-| `InletApp.swift` | App delegate: one notch per display, menu bar item, wiring |
+| `InletApp.swift` | App delegate: one notch per display, optional menu bar item, reopen → Settings, wiring |
 | `NotchController.swift` | Transparent, non-activating panel above the menu bar; hover hit-testing |
 | `NotchViewModel.swift` | Mode state machine (idle / live / peek / expanded) and sizes |
 | `NotchShape.swift` | Animatable notch outline |

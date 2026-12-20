@@ -12,4 +12,5 @@ Each version's section is used for the GitHub release and the in-app update note
 - Camera mirror to check your camera angle before a call
 - Charging alerts and battery status
 - Settings, including a notch on displays that don't have one
+- Optional menu bar icon: open Inlet again to bring up Settings
 - Automatic updates
