@@ -208,7 +208,7 @@ final class SystemHUDService {
 
     private let tap = MediaKeyTap()
     private var volumeListener: SystemVolume.Listener?
-    private var permissionTimer: Timer?
+    private var accessibilityObserver: NSObjectProtocol?
 
     var replaceSystemHUD: Bool {
         get { UserDefaults.standard.object(forKey: Self.replaceKey) as? Bool ?? true }
@@ -224,7 +224,8 @@ final class SystemHUDService {
         tap.handler = { [weak self] key, flags, isDown in
             MainActor.assumeIsolated { self?.handleKey(key, flags: flags, isDown: isDown) ?? false }
         }
-        if replaceSystemHUD { enable(prompt: true) }
+        // No prompt at launch: the welcome guide and Settings ask with context.
+        if replaceSystemHUD { enable(prompt: false) }
     }
 
     private func enable(prompt: Bool) {
@@ -237,22 +238,24 @@ final class SystemHUDService {
             }
         }
         if tap.start() { return }
-        if prompt {
-            let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-            _ = AXIsProcessTrustedWithOptions(opts)
-        }
-        // Keep trying until the user grants Accessibility.
-        permissionTimer?.invalidate()
-        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
+        if prompt { PermissionsService.promptForAccessibility() }
+        // Start the tap as soon as Accessibility is granted. No polling:
+        // AccessibilityWatcher relays the system's change broadcast.
+        guard accessibilityObserver == nil else { return }
+        accessibilityObserver = NotificationCenter.default.addObserver(
+            forName: .accessibilityMayHaveChanged, object: nil, queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { t.invalidate(); return }
-                if self.tap.start() { t.invalidate() }
+                guard let self, self.tap.start(), let token = self.accessibilityObserver else { return }
+                NotificationCenter.default.removeObserver(token)
+                self.accessibilityObserver = nil
             }
         }
     }
 
     private func disable() {
-        permissionTimer?.invalidate()
+        if let token = accessibilityObserver { NotificationCenter.default.removeObserver(token) }
+        accessibilityObserver = nil
         tap.stop()
         volumeListener = nil
     }

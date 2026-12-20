@@ -6,6 +6,7 @@ struct SettingsView: View {
     @ObservedObject var calendar: CalendarService
     let hud: SystemHUDService
     @ObservedObject var updater: UpdaterService
+    let showWelcome: () -> Void
 
     var body: some View {
         Form {
@@ -16,6 +17,9 @@ struct SettingsView: View {
                 Toggle(isOn: $settings.showOnDisplaysWithoutNotch) {
                     Text("Show on displays without a notch")
                     Text("Draws a notch at the top of external monitors and notch-less Macs.")
+                }
+                LabeledContent("Permissions and a quick tour") {
+                    Button("Show Welcome Guide…", action: showWelcome)
                 }
             }
 
@@ -32,9 +36,7 @@ struct SettingsView: View {
                     }
                 }
                 if settings.replaceSystemHUD && !hud.hasAccessibility {
-                    Button("Open Accessibility Settings…") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-                    }
+                    Button("Allow Accessibility…") { PermissionsService.promptForAccessibility() }
                 }
             }
 

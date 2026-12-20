@@ -27,9 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controllers: [CGDirectDisplayID: NotchController] = [:]
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
+    private lazy var onboarding = OnboardingController(calendar: calendar, camera: camera, settings: settings)
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AccessibilityWatcher.start()
         media.setEnabled(settings.showNowPlaying)
         battery.start()
         calendar.start()
@@ -38,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.start()
         setupStatusItem()
         wireEvents()
+        if !OnboardingController.hasCompleted { onboarding.show() }
 
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
@@ -118,6 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preview.isAlternate = true
         preview.target = self
         menu.addItem(preview)
+        let welcomeItem = NSMenuItem(title: "Welcome Guide…", action: #selector(showWelcome), keyEquivalent: "")
+        welcomeItem.target = self
+        menu.addItem(welcomeItem)
         let updateItem = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
         updateItem.target = self
         menu.addItem(updateItem)
@@ -135,6 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func checkForUpdates() { updater.checkForUpdates() }
+    @objc private func showWelcome() { onboarding.show() }
 
     @objc private func previewMeetingAlert() {
         let item = CalendarItem(id: "preview", title: "Design review", start: Date().addingTimeInterval(10 * 60),
@@ -145,7 +152,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func openSettings() {
         if settingsWindow == nil {
-            let view = SettingsView(settings: settings, calendar: calendar, hud: hud, updater: updater)
+            let view = SettingsView(settings: settings, calendar: calendar, hud: hud, updater: updater,
+                                    showWelcome: { [weak self] in self?.onboarding.show() })
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 620),
                                   styleMask: [.titled, .closable, .miniaturizable],
                                   backing: .buffered, defer: false)

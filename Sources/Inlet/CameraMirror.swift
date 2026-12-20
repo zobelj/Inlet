@@ -53,6 +53,23 @@ final class CameraMirror: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// Asks for camera permission without turning the camera on.
+    func requestAccess() {
+        AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+            DispatchQueue.main.async { self?.access = granted ? .granted : .denied }
+        }
+    }
+
+    /// Re-reads the permission (e.g. after the user changes it in System Settings).
+    func refreshAccess() {
+        guard access != .noCamera else { return }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: access = .granted
+        case .notDetermined: access = .unknown
+        default: access = .denied
+        }
+    }
+
     func stop() {
         wanted = false
         queue.async { [session] in

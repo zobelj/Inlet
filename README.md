@@ -34,7 +34,7 @@ you'd have to grant permissions again each time. To avoid that, create a self-si
 1. Open **Keychain Access → Certificate Assistant → Create a Certificate…**
 2. Name it `Inlet Local Signing`, set Identity Type to *Self Signed Root* and Certificate Type to *Code Signing*.
 3. Rebuild. The script uses it automatically (or set `SIGN_IDENTITY` to use a different name).
-Use the menu bar icon to open Settings or quit. Hold Option in that menu to preview a meeting alert.
+A welcome guide walks through permissions on first launch (reopen it from the menu bar icon). Use the menu bar icon to open Settings or quit. Hold Option in that menu to preview a meeting alert.
 
 ## Releasing
 
@@ -64,6 +64,7 @@ All releases must be signed with the same certificate, or users' permissions res
 | `CameraMirror.swift` | AVFoundation capture session and mirrored preview |
 | `AppSettings.swift` / `SettingsView.swift` | Preferences and the settings window |
 | `UpdaterService.swift` | Sparkle updater, with update reminders shown in the notch |
+| `Onboarding.swift` / `PermissionsService.swift` | Welcome guide with an animated demo notch and live permission status |
 
 Since macOS 15.4, third-party apps can't use the private MediaRemote framework,
 so media info comes from scripting the players directly.
