@@ -119,33 +119,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "rectangle.tophalf.inset.filled",
-                                     accessibilityDescription: "Inlet")
+        item.button?.image = StatusIcon.make()
         let menu = NSMenu()
-        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
-        settingsItem.target = self
-        menu.addItem(settingsItem)
+        // Every item gets an icon: macOS adds a gear to "Settings…" by itself,
+        // and items without one would sit out of line with it.
+        func add(_ title: String, _ symbol: String, _ action: Selector, key: String = "") -> NSMenuItem {
+            let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            menuItem.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            menuItem.target = self
+            menu.addItem(menuItem)
+            return menuItem
+        }
+        _ = add("Settings…", "gearshape", #selector(openSettings), key: ",")
         // Hold Option to reveal: shows a sample meeting alert on every notch.
-        let preview = NSMenuItem(title: "Preview Meeting Alert", action: #selector(previewMeetingAlert), keyEquivalent: ",")
+        let preview = add("Preview Meeting Alert", "calendar.badge.clock", #selector(previewMeetingAlert), key: ",")
         preview.keyEquivalentModifierMask = [.command, .option]
         preview.isAlternate = true
-        preview.target = self
-        menu.addItem(preview)
-        let welcomeItem = NSMenuItem(title: "Welcome Guide…", action: #selector(showWelcome), keyEquivalent: "")
-        welcomeItem.target = self
-        menu.addItem(welcomeItem)
-        let updateItem = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
-        updateItem.target = self
-        menu.addItem(updateItem)
+        _ = add("Welcome Guide…", "hand.wave", #selector(showWelcome))
+        let updateItem = add("Check for Updates…", "arrow.triangle.2.circlepath", #selector(checkForUpdates))
         // Advertise a found update right in the menu, even after the notch card is dismissed.
         updater.$availableVersion
             .receive(on: RunLoop.main)
             .sink { version in
                 updateItem.title = version.map { "Install Update (\($0))…" } ?? "Check for Updates…"
+                updateItem.image = NSImage(systemSymbolName: version == nil ? "arrow.triangle.2.circlepath"
+                                                                             : "arrow.down.circle",
+                                           accessibilityDescription: nil)
             }
             .store(in: &cancellables)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit Inlet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        let quit = add("Quit Inlet", "power", #selector(NSApplication.terminate(_:)), key: "q")
+        quit.target = nil // goes to NSApp through the responder chain
         item.menu = menu
         statusItem = item
     }
