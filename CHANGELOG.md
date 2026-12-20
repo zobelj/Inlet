@@ -2,6 +2,10 @@
 
 Each version's section is used for the GitHub release and the in-app update notes.
 
+## 0.1.1
+
+- Download as a disk image: open it and drag Inlet to Applications
+
 ## 0.1.0
 
 - Hover the notch to expand it, with spring animations
