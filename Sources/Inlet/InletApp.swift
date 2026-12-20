@@ -27,12 +27,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controllers: [CGDirectDisplayID: NotchController] = [:]
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
-    private lazy var onboarding = OnboardingController(calendar: calendar, camera: camera, settings: settings)
+    private lazy var onboarding = OnboardingController(calendar: calendar, camera: camera, settings: settings, media: media)
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AccessibilityWatcher.start()
-        media.setEnabled(settings.showNowPlaying)
+        // On first launch, Now Playing waits until the welcome guide is done,
+        // so the Music/Spotify consent prompts come from the guide, with context.
+        media.setEnabled(settings.showNowPlaying && OnboardingController.hasCompleted)
         battery.start()
         calendar.start()
         rebuildControllers()
@@ -40,6 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.start()
         setupStatusItem()
         wireEvents()
+        onboarding.onClose = { [weak self] in
+            guard let self else { return }
+            self.media.setEnabled(self.settings.showNowPlaying)
+        }
         if !OnboardingController.hasCompleted { onboarding.show() }
 
         NotificationCenter.default.addObserver(

@@ -1,6 +1,6 @@
 import AppKit
 import ApplicationServices
-import Carbon
+import Combine
 
 extension Notification.Name {
     /// Posted (on this process's default center) when Accessibility trust may have changed.
@@ -31,16 +31,19 @@ final class PermissionsService: ObservableObject {
     enum Automation: Equatable { case granted, denied, notDetermined, notRunning }
 
     @Published private(set) var accessibility = AXIsProcessTrusted()
-    @Published private(set) var automation: [Player: Automation] = [:]
+    @Published private(set) var running: Set<Player> = []
 
     /// Players installed on this Mac, in display order.
     let installedPlayers: [Player] = Player.allCases.filter {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.rawValue) != nil
     }
 
+    private let media: NowPlayingService
     private var tokens: [(NotificationCenter, NSObjectProtocol)] = []
+    private var mediaToken: Any?
 
-    init() {
+    init(media: NowPlayingService) {
+        self.media = media
         let onChange: (Notification) -> Void = { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
@@ -52,6 +55,8 @@ final class PermissionsService: ObservableObject {
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             tokens.append((workspace, workspace.addObserver(forName: name, object: nil, queue: .main, using: onChange)))
         }
+        // Automation status comes from the media service's real script results.
+        mediaToken = media.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         refresh()
     }
 
@@ -61,14 +66,17 @@ final class PermissionsService: ObservableObject {
 
     func refresh() {
         accessibility = AXIsProcessTrusted()
-        for player in installedPlayers {
-            let id = player.rawValue
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let status = Self.automationStatus(bundleID: id, ask: false)
-                DispatchQueue.main.async {
-                    if self?.automation[player] != status { self?.automation[player] = status }
-                }
-            }
+        let nowRunning = Set(installedPlayers.filter(\.isRunning))
+        if nowRunning != running { running = nowRunning }
+    }
+
+    func automation(for player: Player) -> Automation {
+        switch media.automation[player] {
+        case .granted: return .granted
+        case .denied: return .denied
+        case .notDetermined, nil:
+            // macOS can only ask while the app is running.
+            return running.contains(player) ? .notDetermined : .notRunning
         }
     }
 
@@ -80,12 +88,7 @@ final class PermissionsService: ObservableObject {
     }
 
     func requestAutomation(for player: Player) {
-        let id = player.rawValue
-        // Shows the system consent dialog; blocks until answered, so off the main thread.
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let status = Self.automationStatus(bundleID: id, ask: true)
-            DispatchQueue.main.async { self?.automation[player] = status }
-        }
+        media.requestAutomation(for: player)
     }
 
     func launch(_ player: Player) {
@@ -97,23 +100,6 @@ final class PermissionsService: ObservableObject {
 
     static func openSettings(_ pane: String) {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
-    }
-
-    // MARK: Automation status
-
-    /// Uses AEDeterminePermissionToAutomateTarget, which can check consent
-    /// without prompting (ask: false). The target app must be running.
-    nonisolated private static func automationStatus(bundleID: String, ask: Bool) -> Automation {
-        let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
-        guard let desc = target.aeDesc else { return .notDetermined }
-        let status = AEDeterminePermissionToAutomateTarget(desc, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask)
-        switch Int(status) {
-        case Int(noErr): return .granted
-        case -1743: return .denied          // errAEEventNotPermitted
-        case -1744: return .notDetermined   // errAEEventWouldRequireUserConsent
-        case -600: return .notRunning       // procNotFound
-        default: return .notDetermined
-        }
     }
 }
 

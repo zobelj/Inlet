@@ -490,7 +490,7 @@ struct OnboardingView: View {
     }
 
     private func automationState(_ player: Player) -> PermissionRow.State {
-        switch permissions.automation[player] ?? .notDetermined {
+        switch permissions.automation(for: player) {
         case .granted: .granted
         case .notDetermined: .action("Allow…") { permissions.requestAutomation(for: player) }
         case .denied: .action("Open Settings…") { PermissionsService.openSettings("Privacy_Automation") }
@@ -559,13 +559,16 @@ final class OnboardingController: NSObject, NSWindowDelegate {
     static var hasCompleted: Bool { UserDefaults.standard.bool(forKey: completedKey) }
 
     private let model = OnboardingModel()
-    private let permissions = PermissionsService()
+    private let permissions: PermissionsService
     private var window: NSWindow?
+    /// Called once the guide closes (finished or dismissed).
+    var onClose: (() -> Void)?
     private let makeView: (OnboardingModel, PermissionsService, @escaping () -> Void) -> OnboardingView
 
     private var activeObserver: NSObjectProtocol?
 
-    init(calendar: CalendarService, camera: CameraMirror, settings: AppSettings) {
+    init(calendar: CalendarService, camera: CameraMirror, settings: AppSettings, media: NowPlayingService) {
+        permissions = PermissionsService(media: media)
         // Returning from System Settings is when permissions change; re-read them then.
         activeObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
@@ -611,5 +614,6 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         model.stop()
         // Closing early counts as done: the guide is always available from the menu.
         UserDefaults.standard.set(true, forKey: Self.completedKey)
+        onClose?()
     }
 }

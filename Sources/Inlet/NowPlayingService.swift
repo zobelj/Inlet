@@ -17,6 +17,11 @@ enum Player: String, CaseIterable {
     }
 }
 
+/// Whether Inlet may send Apple Events to a player, learned from real script
+/// results. (AEDeterminePermissionToAutomateTarget would be the textbook way to
+/// check, but it never returns for Spotify, so Inlet doesn't use it.)
+enum AutomationStatus: Equatable { case granted, denied, notDetermined }
+
 struct Track: Equatable {
     var player: Player
     var id: String
@@ -45,6 +50,8 @@ final class NowPlayingService: ObservableObject {
     @Published private(set) var artwork: NSImage?
     /// When `track.position` was last sampled, for smooth local interpolation.
     @Published private(set) var sampledAt = Date()
+    /// Last known Automation permission per player, from actual script results.
+    @Published private(set) var automation: [Player: AutomationStatus] = [:]
 
     private struct Snapshot { var track: Track; var sampledAt: Date }
 
@@ -149,11 +156,31 @@ final class NowPlayingService: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.inFlight.remove(player)
+                self.record(result.status, for: player)
                 guard self.isEnabled else { return }
-                self.snapshots[player] = result.map { Snapshot(track: $0, sampledAt: sampled) }
+                self.snapshots[player] = result.track.map { Snapshot(track: $0, sampledAt: sampled) }
                 self.publish()
             }
         }
+    }
+
+    /// Sends one harmless command so macOS shows its consent prompt (or, if
+    /// already decided, simply tells us the answer).
+    func requestAutomation(for player: Player) {
+        let runner = runner
+        runner.queue.async { [weak self] in
+            let status = runner.probe(player)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.record(status, for: player)
+                if status == .granted && self.isEnabled { self.fetch(player) }
+            }
+        }
+    }
+
+    private func record(_ status: AutomationStatus?, for player: Player) {
+        guard let status, automation[player] != status else { return }
+        automation[player] = status
     }
 
     /// Shows the playing player, or else the most recently updated one.
@@ -201,21 +228,40 @@ final class ScriptRunner: @unchecked Sendable {
     private var cache: [String: NSAppleScript] = [:]
     private static let sep = "~|~"
 
-    func run(_ source: String) -> NSAppleEventDescriptor? {
+    func run(_ source: String) -> NSAppleEventDescriptor? { runChecked(source).result }
+
+    /// Runs a script, returning its result or the AppleScript error number.
+    func runChecked(_ source: String) -> (result: NSAppleEventDescriptor?, error: Int?) {
         let script: NSAppleScript
         if let cached = cache[source] {
             script = cached
         } else {
-            guard let s = NSAppleScript(source: source) else { return nil }
+            guard let s = NSAppleScript(source: source) else { return (nil, nil) }
             cache[source] = s
             script = s
         }
         var error: NSDictionary?
         let result = script.executeAndReturnError(&error)
-        return error == nil ? result : nil
+        if let error { return (nil, error[NSAppleScript.errorNumber] as? Int ?? -1) }
+        return (result, nil)
     }
 
-    func fetch(_ player: Player) -> Track? {
+    /// Maps an Apple Event error to what it says about permission.
+    /// Any other outcome means the event reached the app, so access is granted.
+    static func status(forError error: Int?) -> AutomationStatus? {
+        switch error {
+        case -1743: return .denied            // errAEEventNotPermitted
+        case -1744: return .notDetermined     // errAEEventWouldRequireUserConsent
+        case -600, -609: return nil           // not running / connection invalid: unknown
+        default: return .granted
+        }
+    }
+
+    func probe(_ player: Player) -> AutomationStatus? {
+        Self.status(forError: runChecked("tell application id \"\(player.rawValue)\" to get player state").error)
+    }
+
+    func fetch(_ player: Player) -> (track: Track?, status: AutomationStatus?) {
         let d = "\"\(Self.sep)\""
         let source: String
         switch player {
@@ -226,8 +272,8 @@ final class ScriptRunner: @unchecked Sendable {
                     if player state is stopped then return ""
                     set t to current track
                     return (player state as string) & \(d) & (name of t) & \(d) & (artist of t) & \(d) & (album of t) & \(d) & ((duration of t) as string) & \(d) & ((player position) as string) & \(d) & ((database ID of t) as string) & \(d) & ""
-                on error
-                    return ""
+                on error number errNum
+                    return "~ERR~" & errNum
                 end try
             end tell
             """
@@ -238,19 +284,24 @@ final class ScriptRunner: @unchecked Sendable {
                     if player state is stopped then return ""
                     set t to current track
                     return (player state as string) & \(d) & (name of t) & \(d) & (artist of t) & \(d) & (album of t) & \(d) & (((duration of t) / 1000) as string) & \(d) & ((player position) as string) & \(d) & (id of t) & \(d) & (artwork url of t)
-                on error
-                    return ""
+                on error number errNum
+                    return "~ERR~" & errNum
                 end try
             end tell
             """
         }
-        guard let out = run(source)?.stringValue, !out.isEmpty else { return nil }
+        let (result, error) = runChecked(source)
+        if let error { return (nil, Self.status(forError: error)) }
+        guard let out = result?.stringValue, !out.isEmpty else { return (nil, .granted) }
+        if out.hasPrefix("~ERR~") {
+            return (nil, Self.status(forError: Int(out.dropFirst(5))))
+        }
         let f = out.components(separatedBy: Self.sep)
-        guard f.count >= 8 else { return nil }
+        guard f.count >= 8 else { return (nil, .granted) }
         // AppleScript formats numbers with the user's locale decimal separator.
         func num(_ s: String) -> Double { Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0 }
-        return Track(player: player, id: f[6], title: f[1], artist: f[2], album: f[3],
-                     duration: num(f[4]), position: num(f[5]),
-                     isPlaying: f[0] == "playing", artworkURL: URL(string: f[7]))
+        return (Track(player: player, id: f[6], title: f[1], artist: f[2], album: f[3],
+                      duration: num(f[4]), position: num(f[5]),
+                      isPlaying: f[0] == "playing", artworkURL: URL(string: f[7])), .granted)
     }
 }
