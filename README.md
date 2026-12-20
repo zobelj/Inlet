@@ -3,7 +3,7 @@
 A free, open-source utility that turns the MacBook notch into a live activity area.
 
 - **Hover to expand**: the notch grows with a spring animation to show the date, battery and media controls.
-- **Now Playing**: track info, artwork, a progress bar and play/pause/skip for Apple Music and Spotify.
+- **Now Playing from any app**: music, podcasts, and video in browser tabs, with artwork (or the app's icon), a click-to-seek progress bar, and play/pause/skip (±15 s for web video).
 - **Live activity**: while music plays, the collapsed notch shows artwork and an animated equalizer.
 - **Charging alerts**: plugging in or unplugging briefly shows the battery level.
 - **Volume & brightness pop-up**: replaces the macOS pop-up with one in the notch (needs Accessibility). Option+Shift+key adjusts in finer steps; Option+key still opens Settings.
@@ -63,11 +63,16 @@ All releases must be signed with the same certificate, or users' permissions res
 | `CalendarService.swift` | EventKit events and meeting-link detection |
 | `CameraMirror.swift` | AVFoundation capture session and mirrored preview |
 | `AppSettings.swift` / `SettingsView.swift` | Preferences and the settings window |
+| `MediaRemoteAdapter.swift` | Runs the bundled adapter and parses its stream |
 | `UpdaterService.swift` | Sparkle updater, with update reminders shown in the notch |
 | `Onboarding.swift` / `PermissionsService.swift` | Welcome guide with an animated demo notch and live permission status |
 
-Since macOS 15.4, third-party apps can't use the private MediaRemote framework,
-so media info comes from scripting the players directly.
+Since macOS 15.4, third-party apps can't read the private MediaRemote framework that powers
+system-wide Now Playing. Apple's own `/usr/bin/perl` still can, so Inlet bundles
+[mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (in `Vendor/`), which perl
+loads and which streams changes as JSON: one long-lived process, no polling. A small watchdog stops
+it whenever Inlet exits, even on a crash. If a future macOS closes this route, the adapter's
+self-test fails and Inlet falls back to scripting Music and Spotify directly.
 
 ## Roadmap ideas
 
@@ -76,6 +81,12 @@ so media info comes from scripting the players directly.
 - Bluetooth/AirPods connection alerts
 - Global hotkey to open the camera mirror
 - Settings window and multi-display support
+
+## Acknowledgements
+
+- [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg, BSD-3-Clause
+  (bundled in the app as `mediaremote-adapter-LICENSE.txt`)
+- [Sparkle](https://sparkle-project.org), MIT
 
 ## License
 

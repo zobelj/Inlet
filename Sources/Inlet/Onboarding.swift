@@ -25,7 +25,7 @@ final class OnboardingModel: ObservableObject {
         .init(id: 0, icon: "cursorarrow.motionlines", title: "Hover to open",
               detail: "Move your pointer onto the notch to open Inlet. Move away and it tucks back in.", demo: .expanded),
         .init(id: 1, icon: "music.note", title: "Now Playing",
-              detail: "While Music or Spotify plays, artwork and a visualizer sit beside the notch.", demo: .live),
+              detail: "Music, podcasts, videos in your browser: whatever's playing shows beside the notch.", demo: .live),
         .init(id: 2, icon: "speaker.wave.2.fill", title: "Volume & brightness",
               detail: "The keys show a sleek level in the notch instead of the macOS pop-up.", demo: .volume),
         .init(id: 3, icon: "calendar", title: "Meetings",
@@ -397,7 +397,9 @@ struct OnboardingView: View {
                     PermissionRow(icon: "web.camera", color: .green, title: "Camera",
                                   detail: "Powers the camera mirror. It's only on while the mirror is open.",
                                   state: cameraState)
-                    ForEach(permissions.installedPlayers, id: \.self) { player in
+                    // Only needed on the scripting fallback; the system-wide
+                    // Now Playing source needs no permission at all.
+                    ForEach(permissions.needsAutomation ? permissions.installedPlayers : [], id: \.self) { player in
                         PermissionRow(icon: player == .spotify ? "music.note.list" : "music.note",
                                       color: player == .spotify ? .green : .pink,
                                       title: "Control \(player.displayName)",

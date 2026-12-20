@@ -70,6 +70,8 @@ final class PermissionsService: ObservableObject {
         if nowRunning != running { running = nowRunning }
     }
 
+    var needsAutomation: Bool { media.needsAutomation }
+
     func automation(for player: Player) -> Automation {
         switch media.automation[player] {
         case .granted: return .granted

@@ -76,7 +76,7 @@ struct NotchRootView: View {
             Color.clear
         case .live:
             WingsView(vm: vm) {
-                ArtworkView(image: media.artwork, cornerRadius: 5)
+                ArtworkView(image: media.artwork, fallbackIcon: media.sourceIcon, cornerRadius: 5)
                     .frame(width: vm.notchSize.height - 10, height: vm.notchSize.height - 10)
             } trailing: {
                 EqualizerView(isPlaying: media.track?.isPlaying ?? false)
@@ -442,11 +442,12 @@ struct NowPlayingCard: View {
     var body: some View {
         HStack(spacing: 14) {
             Button(action: media.openPlayer) {
-                ArtworkView(image: media.artwork, cornerRadius: 12)
+                ArtworkView(image: media.artwork, fallbackIcon: media.sourceIcon,
+                            badge: media.sourceIcon, cornerRadius: 12)
                     .frame(width: 76, height: 76)
             }
             .buttonStyle(.plain)
-            .help("Open player")
+            .help(sourceName.map { "Open \($0)" } ?? "Open player")
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(media.track?.title ?? "")
@@ -457,14 +458,33 @@ struct NowPlayingCard: View {
                 ProgressRow(media: media).padding(.top, 2)
 
                 HStack(spacing: 26) {
-                    ControlButton(symbol: "backward.fill", size: 14, action: media.previous)
+                    if let back = skipSymbols?.back {
+                        ControlButton(symbol: back, size: 14, action: media.previous)
+                    }
                     ControlButton(symbol: media.track?.isPlaying == true ? "pause.fill" : "play.fill",
                                   size: 20, action: media.playPause)
-                    ControlButton(symbol: "forward.fill", size: 14, action: media.next)
+                    if let forward = skipSymbols?.forward {
+                        ControlButton(symbol: forward, size: 14, action: media.next)
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }
         }
+    }
+
+    /// Track skipping for music; ±N seconds for web video and podcasts.
+    private var skipSymbols: (back: String, forward: String)? {
+        switch media.track?.controls ?? .tracks {
+        case .tracks: return ("backward.fill", "forward.fill")
+        case .interval(let n): return ("gobackward.\(n)", "goforward.\(n)")
+        case .none: return nil
+        }
+    }
+
+    private var sourceName: String? {
+        guard let id = media.track?.sourceBundleID,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
     }
 }
 
@@ -472,28 +492,47 @@ struct ProgressRow: View {
     @ObservedObject var media: NowPlayingService
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { context in
-            let pos = media.currentPosition(at: context.date)
-            let dur = max(media.track?.duration ?? 0, 0.001)
-            HStack(spacing: 8) {
-                Text(format(pos)).monospacedDigit()
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.2))
-                        Capsule().fill(.white).frame(width: geo.size.width * min(pos / dur, 1))
-                    }
-                }
-                .frame(height: 4)
-                Text(format(dur)).monospacedDigit()
+        if (media.track?.duration ?? 0) <= 0 {
+            // Live streams have no duration: no bar to show.
+            HStack(spacing: 5) {
+                Circle().fill(.red).frame(width: 6, height: 6)
+                Text("LIVE").font(.system(size: 9.5, weight: .bold))
             }
-            .font(.system(size: 10))
             .foregroundStyle(.secondary)
+            .frame(height: 14)
+        } else {
+            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                let pos = media.currentPosition(at: context.date)
+                let dur = max(media.track?.duration ?? 0, 0.001)
+                HStack(spacing: 8) {
+                    Text(format(pos)).monospacedDigit()
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.2))
+                            Capsule().fill(.white).frame(width: geo.size.width * min(pos / dur, 1))
+                        }
+                        .frame(height: 4)
+                        .frame(maxHeight: .infinity)
+                        // Click anywhere on the bar to jump there, when the source allows it.
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            guard media.track?.canSeek == true, geo.size.width > 0 else { return }
+                            media.seek(to: dur * Double(min(max(location.x / geo.size.width, 0), 1)))
+                        }
+                    }
+                    .frame(height: 12)
+                    Text(format(dur)).monospacedDigit()
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+            }
         }
     }
 
     private func format(_ s: Double) -> String {
         let total = Int(s.rounded(.down))
-        return String(format: "%d:%02d", total / 60, total % 60)
+        let h = total / 3600, m = (total % 3600) / 60, sec = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
     }
 }
 
@@ -523,20 +562,40 @@ struct PressScaleStyle: ButtonStyle {
     }
 }
 
+/// Artwork if the source provides it; otherwise the playing app's icon
+/// (e.g. the browser for a web video), then a generic note.
 struct ArtworkView: View {
     let image: NSImage?
+    var fallbackIcon: NSImage? = nil
+    /// Small app icon in the corner over real artwork, to show where it's playing.
+    var badge: NSImage? = nil
     let cornerRadius: CGFloat
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: cornerRadius).fill(.white.opacity(0.12))
-            if let image {
-                Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-            } else {
-                Image(systemName: "music.note").foregroundStyle(.secondary)
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            ZStack {
+                RoundedRectangle(cornerRadius: cornerRadius).fill(.white.opacity(0.12))
+                if let image {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                } else if let fallbackIcon {
+                    Image(nsImage: fallbackIcon).resizable().aspectRatio(contentMode: .fit)
+                        .padding(side * 0.12)
+                } else {
+                    Image(systemName: "music.note").foregroundStyle(.secondary)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .overlay(alignment: .bottomTrailing) {
+                if image != nil, let badge {
+                    Image(nsImage: badge).resizable().aspectRatio(contentMode: .fit)
+                        .frame(width: side * 0.36, height: side * 0.36)
+                        .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+                        .offset(x: side * 0.08, y: side * 0.08)
+                }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
     }
 }
 

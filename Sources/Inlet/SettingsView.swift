@@ -24,7 +24,10 @@ struct SettingsView: View {
             }
 
             Section("Notch") {
-                Toggle("Now Playing (Music & Spotify)", isOn: $settings.showNowPlaying)
+                Toggle(isOn: $settings.showNowPlaying) {
+                    Text("Now Playing")
+                    Text("Music, podcasts and videos from any app, including browser tabs.")
+                }
                 Toggle("Upcoming events", isOn: $settings.showCalendar)
                 Toggle("Camera mirror button", isOn: $settings.showMirrorButton)
                 Toggle("Charging alerts", isOn: $settings.chargingAlerts)

@@ -22,8 +22,18 @@ enum Player: String, CaseIterable {
 /// check, but it never returns for Spotify, so Inlet doesn't use it.)
 enum AutomationStatus: Equatable { case granted, denied, notDetermined }
 
+/// Which transport buttons make sense for the current source.
+enum TrackControls: Equatable {
+    case tracks          // previous / next track
+    case interval(Int)   // skip back / forward N seconds (e.g. web video)
+    case none
+}
+
 struct Track: Equatable {
-    var player: Player
+    /// Set for the Music/Spotify scripting fallback; nil for other sources.
+    var player: Player?
+    /// The app playing (for a browser tab, the browser itself).
+    var sourceBundleID: String
     var id: String
     var title: String
     var artist: String
@@ -32,9 +42,17 @@ struct Track: Equatable {
     var position: Double
     var isPlaying: Bool
     var artworkURL: URL?
+    var controls: TrackControls = .tracks
+    var canSeek = false
 }
 
-/// Now-playing info for Apple Music and Spotify, fully event-driven.
+/// Now Playing, fully event-driven, from one of two backends:
+///
+/// - **System** (preferred): the bundled mediaremote-adapter streams whatever
+///   macOS considers "now playing", from any app: browser tabs, Podcasts,
+///   Spotify, Music, video players. See MediaRemoteAdapter.
+/// - **Scripting** (fallback, if the adapter's self-test fails on some future
+///   macOS): Music and Spotify only, described below.
 ///
 /// Both players broadcast a distributed notification whenever playback
 /// changes; Inlet listens for those instead of polling. Each notification
@@ -53,6 +71,29 @@ final class NowPlayingService: ObservableObject {
     /// Last known Automation permission per player, from actual script results.
     @Published private(set) var automation: [Player: AutomationStatus] = [:]
 
+    enum Backend { case undecided, system, scripting }
+    @Published private(set) var backend: Backend = .undecided
+    /// Icon of the app that's playing, shown when there's no artwork.
+    @Published private(set) var sourceIcon: NSImage?
+
+    private let adapter = MediaRemoteAdapter.bundled()
+    /// Result of the adapter's self-test, run once at launch. nil while pending.
+    @Published private(set) var adapterFunctional: Bool?
+
+    /// Whether Music/Spotify need Automation permission, i.e. Inlet is (or will
+    /// be) on the scripting fallback. False while the self-test is pending.
+    var needsAutomation: Bool { adapter == nil || adapterFunctional == false }
+
+    init() {
+        guard let adapter else { return }
+        adapter.checkFunctional { [weak self] ok in
+            guard let self else { return }
+            self.adapterFunctional = ok
+            if !ok { NSLog("Inlet: mediaremote-adapter self-test failed; using Music/Spotify scripting") }
+            if self.isEnabled && self.backend == .undecided { self.chooseBackend() }
+        }
+    }
+
     private struct Snapshot { var track: Track; var sampledAt: Date }
 
     private let runner = ScriptRunner()
@@ -66,18 +107,75 @@ final class NowPlayingService: ObservableObject {
         guard enabled != isEnabled else { return }
         isEnabled = enabled
         if enabled {
-            subscribe()
+            chooseBackend()
         } else {
+            adapter?.stop()
+            backend = .undecided
             observers.forEach { center, token in center.removeObserver(token) }
             observers.removeAll()
             snapshots.removeAll()
-            publish()
+            if backend == .system { applySystem(nil, artwork: .some(nil)) } else { publish() }
         }
+    }
+
+    /// Prefers the system-wide adapter; falls back to scripting if it's missing
+    /// (e.g. `swift run`) or fails its self-test (e.g. a future macOS closes it).
+    private func chooseBackend() {
+        guard let adapter else { return useScripting() }
+        // Still testing: init's callback calls back in here when it's done.
+        guard let ok = adapterFunctional else { return }
+        ok ? useSystem(adapter) : useScripting()
+    }
+
+    private func useSystem(_ adapter: MediaRemoteAdapter) {
+        backend = .system
+        adapter.onUpdate = { [weak self] info, artwork in
+            MainActor.assumeIsolated { self?.applySystem(info, artwork: artwork) }
+        }
+        adapter.start()
+    }
+
+    private func useScripting() {
+        backend = .scripting
+        subscribe()
+    }
+
+    private func applySystem(_ info: SystemNowPlaying?, artwork change: NSImage??) {
+        guard let info else {
+            if track != nil { track = nil }
+            artwork = nil
+            updateSourceIcon(nil)
+            return
+        }
+        let controls: TrackControls =
+            info.commands.contains(MediaRemoteAdapter.Command.nextTrack.rawValue)
+                || info.commands.contains(MediaRemoteAdapter.Command.previousTrack.rawValue) ? .tracks
+            : info.commands.contains(MediaRemoteAdapter.Command.skipForward.rawValue) ? .interval(15)
+            : .none
+        let new = Track(player: Player(rawValue: info.sourceBundleID), sourceBundleID: info.sourceBundleID,
+                        id: info.id, title: info.title, artist: info.artist, album: info.album,
+                        duration: info.duration, position: info.elapsed, isPlaying: info.isPlaying,
+                        artworkURL: nil, controls: controls,
+                        canSeek: info.commands.contains(MediaRemoteAdapter.Command.seek.rawValue))
+        if new != track { track = new }
+        if info.sampledAt != sampledAt { sampledAt = info.sampledAt }
+        if case .some(let image) = change { artwork = image }
+        updateSourceIcon(info.sourceBundleID)
+    }
+
+    private var sourceIconBundleID: String?
+    private func updateSourceIcon(_ bundleID: String?) {
+        guard bundleID != sourceIconBundleID else { return }
+        sourceIconBundleID = bundleID
+        sourceIcon = bundleID
+            .flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+            .map { NSWorkspace.shared.icon(forFile: $0.path) }
     }
 
     /// Re-reads every running player. Called when the panel opens.
     func resync() {
-        guard isEnabled else { return }
+        // The system stream is always current; only the scripting fallback re-reads.
+        guard isEnabled, backend == .scripting else { return }
         Player.allCases.filter(\.isRunning).forEach(fetch)
     }
 
@@ -91,20 +189,46 @@ final class NowPlayingService: ObservableObject {
 
     func playPause() {
         guard var current = track else { return }
-        // Optimistic update; the player's notification confirms it.
+        // Optimistic update; the next event confirms it.
         current.position = currentPosition(at: Date())
         current.isPlaying.toggle()
-        snapshots[current.player] = Snapshot(track: current, sampledAt: Date())
-        publish()
-        send("playpause")
+        if backend == .system {
+            track = current
+            sampledAt = Date()
+            adapter?.send(.togglePlayPause)
+        } else if let player = current.player {
+            snapshots[player] = Snapshot(track: current, sampledAt: Date())
+            publish()
+            send("playpause")
+        }
     }
-    func next() { send("next track") }
-    func previous() { send("previous track") }
 
+    func next() {
+        guard backend == .system else { return send("next track") }
+        if case .interval = track?.controls { adapter?.send(.skipForward) } else { adapter?.send(.nextTrack) }
+    }
+
+    func previous() {
+        guard backend == .system else { return send("previous track") }
+        if case .interval = track?.controls { adapter?.send(.skipBackward) } else { adapter?.send(.previousTrack) }
+    }
+
+    func seek(to seconds: Double) {
+        guard backend == .system, var current = track, current.canSeek else { return }
+        current.position = min(max(seconds, 0), current.duration)
+        track = current
+        sampledAt = Date()
+        adapter?.seek(to: current.position)
+    }
+
+    /// Brings the playing app (for a browser tab, the browser) to the front.
     func openPlayer() {
-        guard let player = track?.player,
-              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: player.rawValue) else { return }
-        NSWorkspace.shared.openApplication(at: url, configuration: .init())
+        guard let bundleID = track?.sourceBundleID else { return }
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
+            app.activate()
+        } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            NSWorkspace.shared.openApplication(at: url, configuration: .init())
+        }
     }
 
     private func send(_ command: String) {
@@ -190,6 +314,7 @@ final class NowPlayingService: ObservableObject {
             ?? all.max { $0.sampledAt < $1.sampledAt }
         if best?.track != track { track = best?.track }
         if let best, best.sampledAt != sampledAt { sampledAt = best.sampledAt }
+        updateSourceIcon(best?.track.sourceBundleID)
 
         guard let current = best?.track else {
             artwork = nil; artworkTrackID = nil
@@ -300,7 +425,7 @@ final class ScriptRunner: @unchecked Sendable {
         guard f.count >= 8 else { return (nil, .granted) }
         // AppleScript formats numbers with the user's locale decimal separator.
         func num(_ s: String) -> Double { Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0 }
-        return (Track(player: player, id: f[6], title: f[1], artist: f[2], album: f[3],
+        return (Track(player: player, sourceBundleID: player.rawValue, id: f[6], title: f[1], artist: f[2], album: f[3],
                       duration: num(f[4]), position: num(f[5]),
                       isPlaying: f[0] == "playing", artworkURL: URL(string: f[7])), .granted)
     }

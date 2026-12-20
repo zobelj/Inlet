@@ -56,6 +56,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        media.setEnabled(false) // stops the Now Playing adapter process
+    }
+
     // MARK: - Displays
 
     private func targetScreens() -> [NSScreen] {
