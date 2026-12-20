@@ -44,6 +44,8 @@ struct Track: Equatable {
     var artworkURL: URL?
     var controls: TrackControls = .tracks
     var canSeek = false
+    /// MRCommand IDs the source accepts (system backend only).
+    var commands: Set<Int> = []
 }
 
 /// Now Playing, fully event-driven, from one of two backends:
@@ -156,7 +158,8 @@ final class NowPlayingService: ObservableObject {
                         id: info.id, title: info.title, artist: info.artist, album: info.album,
                         duration: info.duration, position: info.elapsed, isPlaying: info.isPlaying,
                         artworkURL: nil, controls: controls,
-                        canSeek: info.commands.contains(MediaRemoteAdapter.Command.seek.rawValue))
+                        canSeek: info.commands.contains(MediaRemoteAdapter.Command.seek.rawValue),
+                        commands: info.commands)
         if new != track { track = new }
         if info.sampledAt != sampledAt { sampledAt = info.sampledAt }
         if case .some(let image) = change { artwork = image }
@@ -195,7 +198,12 @@ final class NowPlayingService: ObservableObject {
         if backend == .system {
             track = current
             sampledAt = Date()
-            adapter?.send(.togglePlayPause)
+            // Many sources (most web players) accept only separate Play and Pause.
+            if current.commands.contains(MediaRemoteAdapter.Command.togglePlayPause.rawValue) {
+                adapter?.send(.togglePlayPause)
+            } else {
+                adapter?.send(current.isPlaying ? .play : .pause)
+            }
         } else if let player = current.player {
             snapshots[player] = Snapshot(track: current, sampledAt: Date())
             publish()
@@ -205,12 +213,18 @@ final class NowPlayingService: ObservableObject {
 
     func next() {
         guard backend == .system else { return send("next track") }
-        if case .interval = track?.controls { adapter?.send(.skipForward) } else { adapter?.send(.nextTrack) }
+        if case .interval(let n) = track?.controls { skip(by: Double(n), fallback: .skipForward) } else { adapter?.send(.nextTrack) }
     }
 
     func previous() {
         guard backend == .system else { return send("previous track") }
-        if case .interval = track?.controls { adapter?.send(.skipBackward) } else { adapter?.send(.previousTrack) }
+        if case .interval(let n) = track?.controls { skip(by: -Double(n), fallback: .skipBackward) } else { adapter?.send(.previousTrack) }
+    }
+
+    /// Relative skips go through seek where the source allows it: web players
+    /// handle "seek to" far more often than the skip commands.
+    private func skip(by seconds: Double, fallback: MediaRemoteAdapter.Command) {
+        if track?.canSeek == true { seek(to: currentPosition(at: Date()) + seconds) } else { adapter?.send(fallback) }
     }
 
     func seek(to seconds: Double) {

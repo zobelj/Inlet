@@ -106,12 +106,21 @@ final class MediaRemoteAdapter: @unchecked Sendable {
         runOnce(["seek", String(Int64(max(seconds, 0) * 1_000_000))])
     }
 
+    /// Runs a one-off command, logging the adapter's error if it fails (e.g. the
+    /// source doesn't support that command).
     private func runOnce(_ arguments: [String]) {
         queue.async { [self] in
             let p = makeProcess(arguments)
+            let errors = Pipe()
             p.standardOutput = FileHandle.nullDevice
-            p.standardError = FileHandle.nullDevice
-            try? p.run()
+            p.standardError = errors
+            p.terminationHandler = { proc in
+                guard proc.terminationStatus != 0 else { return }
+                let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                NSLog("Inlet: mediaremote-adapter %@ failed: %@", arguments.joined(separator: " "),
+                      message.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            do { try p.run() } catch { NSLog("Inlet: couldn't run mediaremote-adapter: %@", "\(error)") }
         }
     }
 
