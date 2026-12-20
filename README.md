@@ -1,99 +1,127 @@
-# Inlet
+<p align="center">
+  <img src="design/icon/icon-1024.png" width="160" alt="Inlet app icon">
+</p>
 
-A free, open-source utility that turns the MacBook notch into a live activity area.
+<h1 align="center">Inlet</h1>
 
-- **Hover to expand**: the notch grows with a spring animation to show the date, battery and media controls.
-- **Now Playing from any app**: music, podcasts, and video in browser tabs, with artwork (or the app's icon), a click-to-seek progress bar, and play/pause/skip (±15 s for web video).
-- **Live activity**: while music plays, the collapsed notch shows artwork and an animated equalizer.
-- **Charging alerts**: plugging in or unplugging briefly shows the battery level.
-- **Volume & brightness pop-up**: replaces the macOS pop-up with one in the notch (needs Accessibility). Option+Shift+key adjusts in finer steps; Option+key still opens Settings.
-- **Upcoming events**: your next events today and tomorrow, with a **Join** button for Zoom, Meet, Teams, Webex and FaceTime links.
-- **Camera mirror**: click the camera icon in the open panel to check your camera angle. The camera only runs while the mirror is showing.
-- **Meeting alerts**: a card drops from the notch before a meeting (10 min by default) and when it starts. Click it to join the call.
-- **Automatic updates** via [Sparkle](https://sparkle-project.org): new versions show up as a gentle card in the notch, not a window in your face.
-- **Settings** (menu bar icon → Settings…, or ⌘,): switch features on and off, choose calendars, set alert timing, and optionally show a notch on external or notch-less displays.
+<p align="center">
+  <strong>Your MacBook's notch, put to work.</strong><br>
+  Music, meetings, volume and more, right where your eyes already are.<br>
+  Free and open source.
+</p>
 
-Requires macOS 14+.
+<p align="center">
+  <a href="https://github.com/zobelj/Inlet/releases/latest"><strong>Download the beta</strong></a>
+  ·
+  <a href="#install">Install guide</a>
+  ·
+  <a href="#build-from-source">Build from source</a>
+</p>
 
-## Build
+<!-- TODO: demo GIF of the notch expanding with music playing -->
 
-Full Xcode isn't required; the Command Line Tools are enough.
+## Features
+
+**Hover the notch** and it springs open into a small panel with your music, your next events, the
+date and your battery. Move away and it tucks back in.
+
+- 🎵 **Now Playing from any app.** Spotify, Apple Music, podcasts, even a YouTube tab in your
+  browser. Artwork, a click-to-seek progress bar and playback controls (±15 s for web video).
+  While something plays, the closed notch shows the artwork and a little equalizer.
+- 🔊 **Volume and brightness, in the notch.** Replaces the big macOS pop-up with a slim one beside
+  the notch. Hold ⌥⇧ while pressing the keys for finer steps.
+- 📅 **Upcoming events** for today and tomorrow, with a **Join** button for Zoom, Google Meet,
+  Teams, Webex, FaceTime and Whereby links.
+- ⏰ **Meeting alerts.** A card drops from the notch 10 minutes before a meeting and again when it
+  starts. Click it to join the call.
+- 🪞 **Camera mirror.** Check your hair and camera angle before a call, one click from the notch.
+  The camera only runs while the mirror is open.
+- 🔋 **Charging alerts** when you plug in or unplug.
+- 🖥️ **External displays.** Optionally show a notch on displays that don't have one.
+- 🔄 **Automatic updates**, announced by a small card in the notch rather than a window.
+
+Everything can be switched off individually in Settings.
+
+## Why Inlet?
+
+Notch utilities like Alcove are lovely, but they're paid and closed. Inlet
+aims to be just as polished, and it's free, open source, needs no account and collects nothing.
+
+It's also built to be light. Inlet runs all day, so it does nothing while nothing's happening:
+music, calendar, battery, volume and display changes all arrive as system events, with no
+polling timers. Even the equalizer animates in Core Animation, off the main thread.
+
+## Install
+
+Inlet needs **macOS 14 Sonoma or later**. It works best on a MacBook with a notch, but can show a
+virtual notch on any display.
+
+1. Download `Inlet-x.y.z.zip` from the [latest release](https://github.com/zobelj/Inlet/releases/latest),
+   unzip it and move **Inlet** to your Applications folder.
+2. Open it. Because the beta isn't notarized by Apple yet, macOS will refuse the first time.
+   Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+   You only need to do this once; updates install normally after that.
+3. A short welcome guide walks you through the features and permissions.
+
+Inlet lives in the menu bar (look for the little island), not the Dock. Use it to open Settings,
+reopen the welcome guide, check for updates or quit.
+
+### Permissions
+
+All optional. Each one only unlocks the feature next to it.
+
+| Permission | Used for |
+|---|---|
+| Accessibility | Replacing the macOS volume and brightness pop-up |
+| Calendars | Upcoming events and meeting alerts |
+| Camera | The camera mirror, only while it's open |
+
+If Inlet ever falls back to controlling Spotify and Apple Music directly (see
+[How Now Playing works](#how-now-playing-works)), macOS also asks permission for those.
+
+## Privacy
+
+Inlet has no analytics, no accounts and no servers. Calendar data, camera frames and what you're
+listening to never leave your Mac. The only network requests are Sparkle's update check against
+this repository's releases and, in one fallback case, album artwork from Spotify.
+
+## Build from source
+
+No Xcode needed; the Command Line Tools are enough (`xcode-select --install`).
 
 ```sh
+git clone https://github.com/zobelj/Inlet.git
+cd Inlet
 scripts/build-app.sh          # builds build/Inlet.app
 open build/Inlet.app
 ```
 
-The first time a player is running, macOS asks for permission to control Music or Spotify.
+To keep macOS permissions between rebuilds, see [CONTRIBUTING.md](CONTRIBUTING.md#keep-permissions-between-rebuilds).
 
-### Keep permissions between rebuilds
+## How Now Playing works
 
-macOS links permissions to the app's code signature. Ad-hoc signatures change on every build, so
-you'd have to grant permissions again each time. To avoid that, create a self-signed certificate once:
+Since macOS 15.4, apps can no longer read the system's Now Playing information directly. Apple's
+own `/usr/bin/perl` still can, so Inlet bundles
+[mediaremote-adapter](https://github.com/ungive/mediaremote-adapter), which perl loads and which
+streams changes as they happen: one long-lived process, no polling. A tiny watchdog makes sure it
+stops whenever Inlet does, even after a crash. If a future macOS closes this route, Inlet notices
+and falls back to talking to Spotify and Apple Music directly.
 
-1. Open **Keychain Access → Certificate Assistant → Create a Certificate…**
-2. Name it `Inlet Local Signing`, set Identity Type to *Self Signed Root* and Certificate Type to *Code Signing*.
-3. Rebuild. The script uses it automatically (or set `SIGN_IDENTITY` to use a different name).
-A welcome guide walks through permissions on first launch (reopen it from the menu bar icon). Use the menu bar icon to open Settings or quit. Hold Option in that menu to preview a meeting alert.
+## Roadmap
 
-## Releasing
-
-1. Bump `VERSION` and add a matching `## x.y.z` section to `CHANGELOG.md`.
-2. Commit, then tag and push: `git tag v0.2.0 && git push --tags`.
-
-The **Release** workflow builds a universal app, signs it with the release certificate, zips it,
-generates the Sparkle `appcast.xml` (EdDSA-signed, with the changelog as release notes) and publishes
-both to a GitHub release. The app's feed URL points at `releases/latest/download/appcast.xml`.
-
-It needs three repository secrets: `RELEASE_CERT_P12` (base64 of the release certificate),
-`RELEASE_CERT_PASSWORD`, and `SPARKLE_ED_PRIVATE_KEY` (from Sparkle's `generate_keys -x`).
-All releases must be signed with the same certificate, or users' permissions reset on update.
-
-## How it works
-
-| File | Role |
-|---|---|
-| `NotchController.swift` | Transparent, non-activating panel above the menu bar; hover hit-testing |
-| `NotchViewModel.swift` | Mode state machine (idle / live / peek / expanded) and sizes |
-| `NotchShape.swift` | Animatable notch outline |
-| `NotchViews.swift` | SwiftUI views for every mode |
-| `NowPlayingService.swift` | AppleScript bridge to Music and Spotify |
-| `BatteryMonitor.swift` | IOKit power-source notifications |
-| `SystemHUD.swift` | Media-key event tap, CoreAudio volume, DisplayServices brightness |
-| `CalendarService.swift` | EventKit events and meeting-link detection |
-| `CameraMirror.swift` | AVFoundation capture session and mirrored preview |
-| `AppSettings.swift` / `SettingsView.swift` | Preferences and the settings window |
-| `MediaRemoteAdapter.swift` | Runs the bundled adapter and parses its stream |
-| `UpdaterService.swift` | Sparkle updater, with update reminders shown in the notch |
-| `Onboarding.swift` / `PermissionsService.swift` | Welcome guide with an animated demo notch and live permission status |
-
-Since macOS 15.4, third-party apps can't read the private MediaRemote framework that powers
-system-wide Now Playing. Apple's own `/usr/bin/perl` still can, so Inlet bundles
-[mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (in `Vendor/`), which perl
-loads and which streams changes as JSON: one long-lived process, no polling. A small watchdog stops
-it whenever Inlet exits, even on a crash. If a future macOS closes this route, the adapter's
-self-test fails and Inlet falls back to scripting Music and Spotify directly.
-
-## Roadmap ideas
-
-- Universal now-playing (browsers, etc.) via a MediaRemote adapter
 - Drag-and-drop file shelf
-- Bluetooth/AirPods connection alerts
-- Global hotkey to open the camera mirror
-- Settings window and multi-display support
+- Bluetooth and AirPods connection alerts
+- A global shortcut for the camera mirror
 
-## App icon
-
-The icon is drawn in code: `design/icon/render.swift`. To change it, edit that file and run
-`scripts/make-icon.sh`, which writes `Resources/AppIcon.icns` (and a 1024 px preview at
-`design/icon/icon-1024.png`); commit both.
+Ideas and bug reports are welcome in [Issues](https://github.com/zobelj/Inlet/issues). See
+[CONTRIBUTING.md](CONTRIBUTING.md) if you'd like to help.
 
 ## Acknowledgements
 
-- [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg, BSD-3-Clause
-  (bundled in the app as `mediaremote-adapter-LICENSE.txt`)
-- [Sparkle](https://sparkle-project.org), MIT
+- [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg,
+  BSD-3-Clause (its license ships inside the app)
+- [Sparkle](https://sparkle-project.org) for updates, MIT
 
 ## License
 
-MIT
+[MIT](LICENSE)

@@ -13,16 +13,63 @@ open build/Inlet.app
 
 macOS ties permissions (Accessibility, Camera, Automation) to the app's code signature, so with
 the default ad-hoc signature you'll have to re-grant them after every build. To avoid that, create
-a self-signed code-signing certificate named `Inlet Local Signing`; see the README.
+a self-signed code-signing certificate; see below.
 
 Note: the Command Line Tools don't include SwiftUI's macro plugins, so avoid `@State`,
 `@Observable` and other SwiftUI macros, or the project won't build without full Xcode.
 
+### Keep permissions between rebuilds
+
+macOS ties permissions to the app's code signature. Ad-hoc signatures change on every build, so
+you'd have to grant permissions again each time. To avoid that, create a self-signed certificate once:
+
+1. Open **Keychain Access → Certificate Assistant → Create a Certificate…**
+2. Name it `Inlet Local Signing`, set Identity Type to *Self Signed Root* and Certificate Type to *Code Signing*.
+3. Rebuild. The script uses it automatically (or set `SIGN_IDENTITY` to use a different name).
+
+Hold Option in the menu bar menu to preview a meeting alert.
+
 ## Code layout
 
-See the "How it works" table in the README. In short: `NotchController` owns the window and hover
-logic, `NotchViewModel` is the state machine, `NotchViews` is all the SwiftUI, and each feature
-(media, calendar, battery, HUD, camera) is its own service.
+`NotchController` owns the window and hover logic, `NotchViewModel` is the state machine,
+`NotchViews` is all the SwiftUI, and each feature is its own service.
+
+| File | Role |
+|---|---|
+| `InletApp.swift` | App delegate: one notch per display, menu bar item, wiring |
+| `NotchController.swift` | Transparent, non-activating panel above the menu bar; hover hit-testing |
+| `NotchViewModel.swift` | Mode state machine (idle / live / peek / expanded) and sizes |
+| `NotchShape.swift` | Animatable notch outline |
+| `NotchViews.swift` | SwiftUI views for every mode |
+| `NowPlayingService.swift` | Now Playing state and controls; Music/Spotify scripting fallback |
+| `MediaRemoteAdapter.swift` | Runs the bundled adapter (`Vendor/`) and parses its stream |
+| `BatteryMonitor.swift` | IOKit power-source notifications |
+| `SystemHUD.swift` | Media-key event tap, CoreAudio volume, DisplayServices brightness |
+| `CalendarService.swift` | EventKit events, meeting-link detection, alert scheduling |
+| `CameraMirror.swift` | AVFoundation capture session and mirrored preview |
+| `AppSettings.swift` / `SettingsView.swift` | Preferences and the settings window |
+| `UpdaterService.swift` | Sparkle updater, with update reminders shown in the notch |
+| `Onboarding.swift` / `PermissionsService.swift` | Welcome guide with an animated demo notch and live permission status |
+| `StatusIcon.swift` | The menu bar glyph |
+
+## App icon
+
+The icon is drawn in code: `design/icon/render.swift`. To change it, edit that file and run
+`scripts/make-icon.sh`, which writes `Resources/AppIcon.icns` (and a 1024 px preview at
+`design/icon/icon-1024.png`); commit both.
+
+## Releasing
+
+1. Bump `VERSION` and add a matching `## x.y.z` section to `CHANGELOG.md`.
+2. Commit, then tag and push: `git tag v0.2.0 && git push --tags`.
+
+The **Release** workflow builds a universal app, signs it with the release certificate, zips it,
+generates the Sparkle `appcast.xml` (EdDSA-signed, with the changelog as release notes) and publishes
+both to a GitHub release. The app's feed URL points at `releases/latest/download/appcast.xml`.
+
+It needs three repository secrets: `RELEASE_CERT_P12` (base64 of the release certificate),
+`RELEASE_CERT_PASSWORD`, and `SPARKLE_ED_PRIVATE_KEY` (from Sparkle's `generate_keys -x`).
+All releases must be signed with the same certificate, or users' permissions reset on update.
 
 ## Guidelines
 
