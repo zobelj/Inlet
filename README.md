@@ -37,6 +37,9 @@ date and your battery. Move away and it tucks back in.
 - 🪞 **Camera mirror.** Check your hair and camera angle before a call, one click from the notch.
   The camera only runs while the mirror is open.
 - 🔋 **Charging alerts** when you plug in or unplug.
+- 🧑‍💻 **Local servers** (optional, for developers). See which dev servers are listening on which
+  ports, right on the home panel. Open one in the browser, copy its URL or stop it, or expand the
+  notch into the full list. Inlet only checks while the notch is open.
 - 🖥️ **External displays.** Optionally show a notch on displays that don't have one.
 - 🔄 **Automatic updates**, announced by a small card in the notch rather than a window.
 

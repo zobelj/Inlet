@@ -17,6 +17,7 @@ final class AppSettings: ObservableObject {
     @Published var showCalendar: Bool { didSet { save(showCalendar, "showCalendar") } }
     @Published var showMirrorButton: Bool { didSet { save(showMirrorButton, "showMirrorButton") } }
     @Published var chargingAlerts: Bool { didSet { save(chargingAlerts, "chargingAlerts") } }
+    @Published var showLocalServers: Bool { didSet { save(showLocalServers, "showLocalServers") } }
     /// Same key SystemHUDService reads; AppDelegate applies changes to it.
     @Published var replaceSystemHUD: Bool { didSet { save(replaceSystemHUD, SystemHUDService.replaceKey) } }
 
@@ -36,6 +37,7 @@ final class AppSettings: ObservableObject {
         showCalendar = bool("showCalendar", true)
         showMirrorButton = bool("showMirrorButton", true)
         chargingAlerts = bool("chargingAlerts", true)
+        showLocalServers = bool("showLocalServers", false)
         replaceSystemHUD = bool(SystemHUDService.replaceKey, true)
         meetingAlerts = bool("meetingAlerts", true)
         meetingLeadMinutes = d.object(forKey: "meetingLeadMinutes") as? Int ?? 10

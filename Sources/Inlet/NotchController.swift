@@ -38,17 +38,28 @@ final class NotchController {
     private var monitors: [Any] = []
     private var cancellables = Set<AnyCancellable>()
 
+    /// Hit area at the previous hover check, to notice the shape shrinking.
+    private var lastHitRect: NSRect = .zero
+    /// Set when the shape shrinks out from under the cursor (Hide, a stopped server,
+    /// Back): the closest the cursor has come to the shape since. The notch stays
+    /// open while the cursor heads back toward it, and closes once it moves away.
+    private var graceDistance: CGFloat?
+    /// How far the cursor may drift back out before the grace ends.
+    private let graceSlack: CGFloat = 6
+
     /// The panel is a fixed canvas big enough for the expanded state; the
     /// visible shape is drawn at its top centre and hit-tested manually.
     private let canvas = CGSize(width: 820, height: 420)
 
     init(screen: NSScreen, media: NowPlayingService, battery: BatteryMonitor,
-         calendar: CalendarService, camera: CameraMirror, settings: AppSettings, updater: UpdaterService) {
+         calendar: CalendarService, camera: CameraMirror, settings: AppSettings, updater: UpdaterService,
+         servers: LocalServersService) {
         self.screen = screen
-        self.vm = NotchViewModel(notchSize: screen.notchSize, media: media, camera: camera, settings: settings)
+        self.vm = NotchViewModel(notchSize: screen.notchSize, media: media, camera: camera, settings: settings,
+                                 servers: servers)
 
         let root = NotchRootView(vm: vm, media: media, battery: battery, calendar: calendar,
-                                 camera: camera, settings: settings, updater: updater)
+                                 camera: camera, settings: settings, servers: servers, updater: updater)
         panel.contentView = FirstMouseHostingView(rootView: root)
         layout()
         panel.orderFrontRegardless()
@@ -83,7 +94,14 @@ final class NotchController {
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
         vm.panel = .home
+        vm.servers.setWatching(vm, false)
         panel.orderOut(nil)
+    }
+
+    private static func distance(from point: NSPoint, to rect: NSRect) -> CGFloat {
+        let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
+        let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
+        return hypot(dx, dy)
     }
 
     private func shapeRect() -> NSRect {
@@ -97,8 +115,30 @@ final class NotchController {
         let mouse = NSEvent.mouseLocation
         // Generous margin when expanded so it doesn't snap shut at the edge.
         let margin: CGFloat = vm.isExpanded ? 12 : 2
-        let inside = shapeRect().insetBy(dx: -margin, dy: -margin).contains(mouse)
-        panel.ignoresMouseEvents = !inside
+        let hitRect = shapeRect().insetBy(dx: -margin, dy: -margin)
+        let overShape = hitRect.contains(mouse)
+        // Only the shape takes clicks, even while grace keeps the notch open.
+        panel.ignoresMouseEvents = !overShape
+
+        var inside = overShape
+        if vm.isExpanded && !overShape {
+            let distance = Self.distance(from: mouse, to: hitRect)
+            let shrank = hitRect.width < lastHitRect.width || hitRect.height < lastHitRect.height
+            if graceDistance == nil, shrank, lastHitRect.contains(mouse) {
+                graceDistance = distance
+            }
+            if let closest = graceDistance {
+                if distance <= closest + graceSlack {
+                    graceDistance = min(closest, distance)
+                    inside = true
+                } else {
+                    graceDistance = nil
+                }
+            }
+        } else {
+            graceDistance = nil
+        }
+        lastHitRect = hitRect
 
         // A card alert is a click target: hovering holds it open rather
         // than expanding the notch out from under the cursor.

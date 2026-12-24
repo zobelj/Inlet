@@ -35,6 +35,10 @@ struct SettingsView: View {
                 Toggle("Upcoming events", isOn: $settings.showCalendar)
                 Toggle("Camera mirror button", isOn: $settings.showMirrorButton)
                 Toggle("Charging alerts", isOn: $settings.chargingAlerts)
+                Toggle(isOn: $settings.showLocalServers) {
+                    Text("Local servers")
+                    Text("Dev servers running on this Mac, to open, copy or stop. Only checked while the notch is open.")
+                }
                 Toggle(isOn: $settings.replaceSystemHUD) {
                     Text("Replace volume & brightness pop-ups")
                     if settings.replaceSystemHUD && !hud.hasAccessibility {

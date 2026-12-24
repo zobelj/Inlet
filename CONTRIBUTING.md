@@ -47,6 +47,7 @@ Hold Option in the menu bar menu to preview a meeting alert.
 | `SystemHUD.swift` | Media-key event tap, CoreAudio volume, DisplayServices brightness |
 | `CalendarService.swift` | EventKit events, meeting-link detection, alert scheduling |
 | `CameraMirror.swift` | AVFoundation capture session and mirrored preview |
+| `LocalServersService.swift` / `ServerViews.swift` | Listening TCP ports via libproc (polled only while a notch is open), chips and the servers panel |
 | `AppSettings.swift` / `SettingsView.swift` | Preferences and the settings window |
 | `UpdaterService.swift` | Sparkle updater, with update reminders shown in the notch |
 | `Onboarding.swift` / `PermissionsService.swift` | Welcome guide with an animated demo notch and live permission status |

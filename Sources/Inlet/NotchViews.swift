@@ -31,6 +31,7 @@ struct NotchRootView: View {
     @ObservedObject var calendar: CalendarService
     @ObservedObject var camera: CameraMirror
     @ObservedObject var settings: AppSettings
+    @ObservedObject var servers: LocalServersService
     let updater: UpdaterService
 
     var body: some View {
@@ -108,9 +109,11 @@ struct NotchRootView: View {
         case .expanded:
             switch vm.panel {
             case .home:
-                ExpandedView(vm: vm, media: media, battery: battery, calendar: calendar)
+                ExpandedView(vm: vm, media: media, battery: battery, calendar: calendar, servers: servers)
             case .mirror:
                 MirrorView(vm: vm, battery: battery, camera: camera)
+            case .servers:
+                ServersPanelView(vm: vm, battery: battery, servers: servers)
             }
         }
     }
@@ -249,6 +252,9 @@ struct ExpandedView: View {
     @ObservedObject var media: NowPlayingService
     @ObservedObject var battery: BatteryMonitor
     @ObservedObject var calendar: CalendarService
+    @ObservedObject var servers: LocalServersService
+
+    private var hasColumns: Bool { vm.showsMediaColumn || vm.showsCalendarColumn }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -286,9 +292,19 @@ struct ExpandedView: View {
                 }
             }
             }
+
+            if vm.showsServersRow {
+                VStack(spacing: 10) {
+                    if hasColumns {
+                        Rectangle().fill(.white.opacity(0.1)).frame(height: 1)
+                    }
+                    ServerChipsRow(vm: vm, servers: servers, maxChips: vm.showsMediaColumn && vm.showsCalendarColumn ? 3 : 2)
+                }
+                .padding(.top, hasColumns ? 6 : 0)
+            }
         }
         .padding(.horizontal, 18)
-        .padding(.bottom, vm.showsMediaColumn || vm.showsCalendarColumn ? 14 : 0)
+        .padding(.bottom, hasColumns || vm.showsServersRow ? 14 : 0)
     }
 }
 

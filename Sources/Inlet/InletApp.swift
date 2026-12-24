@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let camera = CameraMirror()
     private let hud = SystemHUDService()
     private let updater = UpdaterService()
+    private let servers = LocalServersService()
 
     /// One notch per display, keyed by display ID.
     private var controllers: [CGDirectDisplayID: NotchController] = [:]
@@ -38,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         media.setEnabled(settings.showNowPlaying && OnboardingController.hasCompleted)
         battery.start()
         calendar.start()
+        servers.setEnabled(settings.showLocalServers)
         rebuildControllers()
         hud.start()
         updater.start()
@@ -85,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 next[id] = NotchController(screen: screen, media: media, battery: battery,
                                            calendar: calendar, camera: camera, settings: settings,
-                                           updater: updater)
+                                           updater: updater, servers: servers)
             }
         }
         controllers.values.forEach { $0.tearDown() }
@@ -117,6 +119,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$showNowPlaying
             .dropFirst().removeDuplicates()
             .sink { [weak self] on in self?.media.setEnabled(on) }
+            .store(in: &cancellables)
+        settings.$showLocalServers
+            .dropFirst().removeDuplicates()
+            .sink { [weak self] on in self?.servers.setEnabled(on) }
             .store(in: &cancellables)
         settings.$replaceSystemHUD
             .dropFirst().removeDuplicates()
