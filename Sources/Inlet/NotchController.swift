@@ -53,7 +53,7 @@ final class NotchController {
 
     init(screen: NSScreen, media: NowPlayingService, battery: BatteryMonitor,
          calendar: CalendarService, camera: CameraMirror, settings: AppSettings, updater: UpdaterService,
-         servers: LocalServersService) {
+         servers: LocalServersService, fullScreen: FullScreenMonitor) {
         self.screen = screen
         self.vm = NotchViewModel(notchSize: screen.notchSize, media: media, camera: camera, settings: settings,
                                  servers: servers)
@@ -70,6 +70,12 @@ final class NotchController {
         let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
         if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handler) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { handler($0); return $0 }) { monitors.append(l) }
+
+        fullScreen.$fullScreenDisplays
+            .map { [weak self] ids in self?.screen.displayID.map(ids.contains) ?? false }
+            .removeDuplicates()
+            .sink { [weak self] in self?.vm.isFullScreen = $0 }
+            .store(in: &cancellables)
 
         // Mode can change without the mouse moving (music starts, peek ends).
         vm.objectWillChange

@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hud = SystemHUDService()
     private let updater = UpdaterService()
     private let servers = LocalServersService()
+    private let fullScreen = FullScreenMonitor()
 
     /// One notch per display, keyed by display ID.
     private var controllers: [CGDirectDisplayID: NotchController] = [:]
@@ -40,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         battery.start()
         calendar.start()
         servers.setEnabled(settings.showLocalServers)
+        fullScreen.start()
         rebuildControllers()
         hud.start()
         updater.start()
@@ -87,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 next[id] = NotchController(screen: screen, media: media, battery: battery,
                                            calendar: calendar, camera: camera, settings: settings,
-                                           updater: updater, servers: servers)
+                                           updater: updater, servers: servers, fullScreen: fullScreen)
             }
         }
         controllers.values.forEach { $0.tearDown() }

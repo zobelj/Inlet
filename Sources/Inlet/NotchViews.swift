@@ -20,7 +20,7 @@ extension NotchViewModel {
 
     /// Animation for expanding/collapsing, decided before the state changes.
     func animation(expanding: Bool) -> Animation {
-        expanding || (peek == nil && !isMusicPlaying) ? NotchAnimation.bouncy : NotchAnimation.settle
+        expanding || (peek == nil && !showsLive) ? NotchAnimation.bouncy : NotchAnimation.settle
     }
 }
 

@@ -49,6 +49,11 @@ final class NotchViewModel: ObservableObject {
     @Published private(set) var alert: Alert?
     @Published private(set) var level: Level?
     @Published private(set) var isMusicPlaying = false
+    /// This display is showing a full-screen app: the Now Playing wings stay hidden.
+    @Published var isFullScreen = false
+
+    /// Whether the collapsed notch shows the Now Playing wings.
+    var showsLive: Bool { isMusicPlaying && !isFullScreen }
 
     // Local servers UI state (kept here: SwiftUI's @State needs macros the CLT lack).
     @Published var hoveredServer: LocalServer.ID?
@@ -134,7 +139,7 @@ final class NotchViewModel: ObservableObject {
     var mode: Mode {
         if isExpanded { return .expanded }
         if peek != nil { return .peek }
-        if isMusicPlaying { return .live }
+        if showsLive { return .live }
         return .idle
     }
 
