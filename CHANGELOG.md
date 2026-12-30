@@ -2,6 +2,10 @@
 
 Each version's section is used for the GitHub release and the in-app update notes.
 
+## 0.2.1
+
+- The Now Playing indicator beside the notch hides while an app is full screen, so it stays out of the way of videos and games
+
 ## 0.2.0
 
 - **Local servers** (optional, for developers): see which dev servers are running on which ports, right in the notch. Open one in your browser, copy its URL or stop it. Turn it on in Settings
